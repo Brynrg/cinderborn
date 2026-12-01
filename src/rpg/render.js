@@ -12,6 +12,17 @@ const visualTime=s=>reduced()?0:s.time;
 const oval=(c,x,y,rx,ry,color)=>{c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();};
 function glow(c,x,y,r,color){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);}
 function label(c,text,x,y,color='#eee5c7',size=12){c.font=`600 ${size}px system-ui`;c.textAlign='center';c.lineWidth=3;c.strokeStyle='#15212e';c.strokeText(text,x,y);c.fillStyle=color;c.fillText(text,x,y);}
+// Off-camera cue: when the tracked goal sits outside the viewport, a small arrow hugs the
+// viewport edge pointing toward it, so the distance readout always has a heading.
+function edgeChevron(c,goal,view){
+ const halfW=view.w/view.scale/2,halfH=view.h/view.scale/2;
+ const dx=goal.x-view.cx,dy=goal.y-view.cy;
+ if(Math.abs(dx)<halfW-26&&Math.abs(dy)<halfH-26)return;
+ const t=1/Math.max(Math.abs(dx)/(halfW-26),Math.abs(dy)/(halfH-26)),ex=view.cx+dx*t,ey=view.cy+dy*t;
+ const a=Math.atan2(dy,dx);c.save();c.translate(ex,ey);c.rotate(a);
+ c.strokeStyle='#ffe6a4';c.lineWidth=3;c.lineCap='round';c.beginPath();
+ c.moveTo(-9,-8);c.lineTo(3,0);c.lineTo(-9,8);c.stroke();c.restore();
+}
 function node(c,n,s){
  if(s.collected.includes(n.id)||(n.kind==='seal'&&s.quests.seal))return;
  drawObject(c,n,s,visualTime(s));if(dist(s.player,n)<160)label(c,n.name,n.x,n.y+30,'#eadcba',11);
@@ -51,7 +62,7 @@ export function draw(canvas,s,ui){
  // Ground decoration is below readable combat markers, labels and characters.
  worldAtmosphere(c,s,view,quiet);
  const goal=trackedObjective(s,ui.quest).target;
- if(ui.track&&goal){c.strokeStyle='#f2d28c66';c.setLineDash([3,13]);c.lineWidth=2;c.beginPath();c.moveTo(s.player.x,s.player.y);c.lineTo(goal.x,goal.y);c.stroke();c.setLineDash([]);oval(c,goal.x,goal.y,40+Math.sin(visualTime(s)*3)*3,20,'#efd18d22');}
+ if(ui.track&&goal){c.strokeStyle='#f2d28c66';c.setLineDash([3,13]);c.lineWidth=2;c.beginPath();c.moveTo(s.player.x,s.player.y);c.lineTo(goal.x,goal.y);c.stroke();c.setLineDash([]);oval(c,goal.x,goal.y,40+Math.sin(visualTime(s)*3)*3,20,'#efd18d22');edgeChevron(c,goal,view);}
  if(s.path.length){const p=s.path.at(-1);c.strokeStyle='#f4dba1';c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y,14,8,0,0,Math.PI*2);c.stroke();}
  for(const e of s.enemies.filter(e=>!e.dead&&e.mark))telegraph(c,e.mark);
  nodes(s).filter(visible).forEach(n=>node(c,n,s));

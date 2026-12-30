@@ -3,12 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {observeActor,actorPose} from './animation.js';
-import {ART_FILES} from './art.js';
-
-test('pack files match the pinned CC0 archive and sprite frame bounds',()=>{
- const root=new URL('../../',import.meta.url),manifest=JSON.parse(readFileSync(new URL('public/art/tiny-swords/provenance.json',root)));
- assert.equal(manifest.uploadId,'9428013');assert.equal(manifest.license,'CC0-1.0');assert.equal(manifest.files.length,ART_FILES.length);
- for(const key of ART_FILES){const f=manifest.files.find(f=>f.file===key+'.png');assert.ok(f,key);const data=readFileSync(new URL('public/art/tiny-swords/'+f.file,root));assert.equal(createHash('sha256').update(data).digest('hex'),f.sha256);assert.equal(data.readUInt32BE(16),f.width);assert.equal(data.readUInt32BE(20),f.height);if(/^(warrior|archer|pawn)-/.test(key)){assert.ok(f.width>=6*192);assert.ok(f.height>=(key.startsWith('warrior')?8:6)*192);}}
+test('shipped 3D models are present and recorded as CC0',()=>{
+ const root=new URL('../../',import.meta.url),manifest=JSON.parse(readFileSync(new URL('public/art/models/provenance.json',root)));
+ assert.equal(manifest.license,'CC0-1.0');assert.ok(manifest.files.length>=40);
+ for(const f of manifest.files){const data=readFileSync(new URL('public/art/models/'+f.file,root));assert.equal(createHash('sha256').update(data).digest('hex'),f.sha256);assert.ok(data.length>1000);}
 });
 test('walk starts, faces movement, stops, and decorative idle freezes for reduced motion',()=>{
  let v=observeActor(null,{x:50,y:50,hp:100},0);v=observeActor(v,{x:30,y:50,hp:100},.1);assert.equal(actorPose(v,.1).action,'walk');assert.equal(actorPose(v,.1).flip,true);

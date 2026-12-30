@@ -6,7 +6,7 @@ export async function interact(page,id,choice){
  await go(page,n);s=await game(page);
  if(n.guard){await fight(page,n.guard);await go(page,n);s=await game(page);}
  if(n.kind==='rest'||n.kind==='portal')await settle(page);
- const v=s.camera;await page.locator('#world').click({position:{x:(n.x-v.cx)*v.scale+v.w/2,y:(n.y-v.cy)*v.scale+v.h/2}});
+  const click=await page.evaluate(([x,y])=>window.worldToScreen(x,y),[n.x,n.y]);const view=await game(page);if(click.x>280&&click.x<view.camera.w-340&&click.y>70&&click.y<view.camera.h-180)await page.locator('#world').click({position:click});else await page.keyboard.press('KeyE');
  if(choice)await ui(page,'choice:'+choice);
  else if((await game(page)).dialogue?.startsWith('lore:'))await ui(page,'choice:close');
 }

@@ -1,0 +1,291 @@
+{
+  "license": "CC0-1.0",
+  "author": "Quaternius",
+  "files": [
+    {
+      "file": "animals/Fox.glb",
+      "bytes": 590112,
+      "sha256": "1785e9ce836107276853a8a8183d7c6fa14e5befbd105d79be1fb7e38de9f446"
+    },
+    {
+      "file": "animals/Wolf.glb",
+      "bytes": 608660,
+      "sha256": "8382f3d3b97e2338d2fd26190ddcc095d34d642d0e97105bda807ec87ccfd534"
+    },
+    {
+      "file": "chars/Knight.glb",
+      "bytes": 393060,
+      "sha256": "b5da53738f593def15014a1c070d05b517e2145b494147c1d5b10eabcb9ad9c9"
+    },
+    {
+      "file": "chars/animatedmen__Male_Casual.glb",
+      "bytes": 549592,
+      "sha256": "21fac554ed9e8589bfc18ed673ba927aadf61a19be4aae6cd229f48cd88a2af3"
+    },
+    {
+      "file": "chars/animatedmen__Male_LongSleeve.glb",
+      "bytes": 559600,
+      "sha256": "8e80498c63cda23774e7052545e4086e7adcdf4ef5709c7e5b8444d51298b4ee"
+    },
+    {
+      "file": "chars/animatedmen__Male_Shirt.glb",
+      "bytes": 552980,
+      "sha256": "b9f15d0495da38d1d93077a590c88b2c671f7192ecd1b81920f665b1a8b6e5cf"
+    },
+    {
+      "file": "chars/animatedmen__Male_Suit.glb",
+      "bytes": 574740,
+      "sha256": "549031eafa0247f7aafae241f8dade47f4cb3a2e21500da0aa16a6d3c2b9d135"
+    },
+    {
+      "file": "chars/animatedmonster__Bat.glb",
+      "bytes": 203644,
+      "sha256": "ea10f3a60a56d67d27e8c1e0320addbca6860c4a0b88777545bdb2001a6f80f4"
+    },
+    {
+      "file": "chars/animatedmonster__Skeleton.glb",
+      "bytes": 180696,
+      "sha256": "22a9588bcbe6952e5b4996ecdbc1553837540eff632ccfc64b11cae184070e81"
+    },
+    {
+      "file": "chars/animatedwomen__Female_Alternative.glb",
+      "bytes": 563416,
+      "sha256": "07181fecca74ffd51305026812b6821e7c2f8ceeafc0f4c4f81aa12f86658618"
+    },
+    {
+      "file": "chars/animatedwomen__Female_Casual.glb",
+      "bytes": 633980,
+      "sha256": "8cdb034b7d40708d0f2caedc286a905b403b0878f019efe74335964267d09cee"
+    },
+    {
+      "file": "chars/animatedwomen__Female_Dress.glb",
+      "bytes": 539272,
+      "sha256": "63b85e056e90b06761ecb7b6a97e7a3b5df69306a596470c9923552f0bee2dc2"
+    },
+    {
+      "file": "chars/animatedwomen__Female_TankTop.glb",
+      "bytes": 559932,
+      "sha256": "ca3885f4d5333b2df553f310720d64e188e45ff42a6442c3c6ae4e037cb0409b"
+    },
+    {
+      "file": "chars/animatedzombie__Zombie.glb",
+      "bytes": 718444,
+      "sha256": "2d1c58646831757d32332136ceb0aec6e904a40075869b8a9f1e86022eb39882"
+    },
+    {
+      "file": "nature/Bush_1.glb",
+      "bytes": 21348,
+      "sha256": "a10307dcb7030d364093fae966f01a3776e3482bf7bb0ab0231b16a3e1b65e27"
+    },
+    {
+      "file": "nature/CommonTree_1.glb",
+      "bytes": 158708,
+      "sha256": "61c05d351070fb5fb9f7c1b46b53f59cfd9625ddd16ba8de1ef3855f35557f72"
+    },
+    {
+      "file": "nature/CommonTree_2.glb",
+      "bytes": 162108,
+      "sha256": "8c40e7f17e87568dab4dcee469c4c6579868bf1ed73b7e88ca9bc5c2312bbe1c"
+    },
+    {
+      "file": "nature/CommonTree_Dead_1.glb",
+      "bytes": 129160,
+      "sha256": "7bc79946fb61e3e036a29833c7cef7d78df5c1eb4f96afc3c303fe22a0cec5a0"
+    },
+    {
+      "file": "nature/Grass.glb",
+      "bytes": 12632,
+      "sha256": "7312e2c5592476f14bbd29282f2b13d9893a63d052f0fd2b245bfc1fa66a5937"
+    },
+    {
+      "file": "nature/PineTree_1.glb",
+      "bytes": 106060,
+      "sha256": "82c2e4f9737c7b97358974b684b64b791efd4f342653c37aeee725158b7aad44"
+    },
+    {
+      "file": "nature/PineTree_3.glb",
+      "bytes": 131548,
+      "sha256": "996806cadf03c7ae8ea08602e140e00c5588a46d25ae2e082c8ccf67768a07cf"
+    },
+    {
+      "file": "nature/Rock_1.glb",
+      "bytes": 5516,
+      "sha256": "8ad6399cfa9ec7c1d73779fe16b11821cf574f47baeec11f7d7e33bc72e40e97"
+    },
+    {
+      "file": "nature/Rock_4.glb",
+      "bytes": 8884,
+      "sha256": "a54d0c4fa12d62275b939f300cdb0a462d6e98c230f528a56817937b574e104c"
+    },
+    {
+      "file": "nature/Rock_Moss_2.glb",
+      "bytes": 7084,
+      "sha256": "96a18f619e980e2893d1a9e6fe7cc68bdda83b379227d0b77ca7e7df80b05115"
+    },
+    {
+      "file": "nature/TreeStump.glb",
+      "bytes": 16408,
+      "sha256": "319011cf886097ef880472e13c1047fe9af0ce6977d7e912fda3b256cda35c8c"
+    },
+    {
+      "file": "nature/Willow_1.glb",
+      "bytes": 109088,
+      "sha256": "248b55686c0564e118402779a2c98bcc9cc144bb4a31ebc80231bfd825394645"
+    },
+    {
+      "file": "nature/Willow_2.glb",
+      "bytes": 151272,
+      "sha256": "bd640b0e9b7a291b7a393abdea78b1f50eccfa32306839195cef36c4f3816285"
+    },
+    {
+      "file": "nature/Willow_Dead_2.glb",
+      "bytes": 102152,
+      "sha256": "04d1f2b7fcd0ceb497e0c7f17d0ab9d5397877bce22ce7828342e15a293eb308"
+    },
+    {
+      "file": "nature/WoodLog.glb",
+      "bytes": 29332,
+      "sha256": "cdb6f078ca41a7f429b674b764c9af7c32486eb83f49276b828bd218669e1ac7"
+    },
+    {
+      "file": "props/Bonfire_Fire.glb",
+      "bytes": 43676,
+      "sha256": "2d14eb6c59776a0f43fb3e3158793e2fad59b1360c150fc138e6f8216947462c"
+    },
+    {
+      "file": "props/Book.glb",
+      "bytes": 17416,
+      "sha256": "9319ec9eb0530b2004e7151475db8238611e4b34b46f3e2d193f43fc5a6b1608"
+    },
+    {
+      "file": "props/Bow_Wooden.glb",
+      "bytes": 39108,
+      "sha256": "0aca54204443e70af43a9cc7e98c5c9ae42c938595078c801f2303fedd2f6d8f"
+    },
+    {
+      "file": "props/Chest_Closed.glb",
+      "bytes": 96748,
+      "sha256": "dd2fb4e207bfbe3ce9dfeae6a7286e681ec92f062d4d366ef15a2952b01dbc92"
+    },
+    {
+      "file": "props/Column.glb",
+      "bytes": 18272,
+      "sha256": "a3689469cbf5d2f6382e61e1fe389ab90d28965913d94938a83bdce2e746a108"
+    },
+    {
+      "file": "props/Crown.glb",
+      "bytes": 33660,
+      "sha256": "615e631235ef61af91a14131f537640111018e0f445211fba8f2a4fefc336e9d"
+    },
+    {
+      "file": "props/DungeonTorch.glb",
+      "bytes": 32952,
+      "sha256": "af9c7da16fd38f5744f90018507f94cf3007720fb648c63507be45d7c22a4acc"
+    },
+    {
+      "file": "props/Helmet1.glb",
+      "bytes": 52316,
+      "sha256": "4ced9cee6ac296d6765484d5e652f899678a36d7c0df9d86cd798076b1b86ff7"
+    },
+    {
+      "file": "props/Sword.glb",
+      "bytes": 41252,
+      "sha256": "ceb74d75c8f5ae5f306c02e4af7c4b5c492a8b794a9319a46057ca6649f280b3"
+    },
+    {
+      "file": "props/Sword_big.glb",
+      "bytes": 50036,
+      "sha256": "eca13ae89d844d32ccc639c55e9d5c6077217c885bd5b0b3cf6b96d7ca0470b8"
+    },
+    {
+      "file": "props/Tent.glb",
+      "bytes": 45036,
+      "sha256": "2f3519156ebbd28ab47a3d8600cecfcbbea63cc25eba044effa154b280d87d48"
+    },
+    {
+      "file": "props/Torch.glb",
+      "bytes": 37188,
+      "sha256": "62c1f1e63e889716480ac5484e342e82650461aab9a0158b65e2c3516a522d3c"
+    },
+    {
+      "file": "props/WoodenTorch_Fire.glb",
+      "bytes": 31420,
+      "sha256": "dac08f4ffc81561ef8ea6c43dc345d760aafe9134a59d629e96c95f49ae7a20d"
+    },
+    {
+      "file": "village/Barrel.glb",
+      "bytes": 52384,
+      "sha256": "acf56e7eb64e37ea4ab2a6b072dbbcfd315ba45a511bee141e5541421e2f2238"
+    },
+    {
+      "file": "village/Bell_Tower.glb",
+      "bytes": 728440,
+      "sha256": "44a78a23ea0a70d3fdcc216fe6d95189214fe7077a106c7571daa324c2cbf6b0"
+    },
+    {
+      "file": "village/Blacksmith.glb",
+      "bytes": 670832,
+      "sha256": "264fc6abe5be8c091a1c6f293dce9e8ae79b96b50ccec45f0a7fb12201db1d7c"
+    },
+    {
+      "file": "village/Bonfire_Lit.glb",
+      "bytes": 50168,
+      "sha256": "a60ceefb5f7784094174856a0a1deb355f140d3255c60cae5d7ad08200c34949"
+    },
+    {
+      "file": "village/Cart.glb",
+      "bytes": 108660,
+      "sha256": "c98eee1d2a91a1a894bbbe5b54f0b262bfcfc268d4eab17fbbde5b0a40885f53"
+    },
+    {
+      "file": "village/Crate.glb",
+      "bytes": 35776,
+      "sha256": "57031e1b6102dd9bec3e27e966655588d18c3fdede34232a6b6497ce57030a85"
+    },
+    {
+      "file": "village/Fence.glb",
+      "bytes": 12348,
+      "sha256": "39f1306790e50996916e77797c6a444df98bb5a6215f5af201819ed37eac835c"
+    },
+    {
+      "file": "village/House_1.glb",
+      "bytes": 410268,
+      "sha256": "74d4c91022414875ec61ab80835705a9c0e9415aa0dd413fc8e83cbfd861a5c9"
+    },
+    {
+      "file": "village/House_2.glb",
+      "bytes": 509876,
+      "sha256": "39b9d7d4c85e170f64d066a3f762ab88689a614c270e95c52927908fb52fa36a"
+    },
+    {
+      "file": "village/House_3.glb",
+      "bytes": 258580,
+      "sha256": "cfa287a38da4c661457c2bb16cb2af3d65158361d7d9490f7c743eaf86e24d58"
+    },
+    {
+      "file": "village/House_4.glb",
+      "bytes": 205028,
+      "sha256": "e3f48621763c1314e1f4f2a98ed6c61b76dfa436cdde263d1014a0404c1ba935"
+    },
+    {
+      "file": "village/Inn.glb",
+      "bytes": 468600,
+      "sha256": "106ac5aef624710d5a8e14ce076d73b4fd85312688cc80cebb6bd45cf61daefe"
+    },
+    {
+      "file": "village/MarketStand_1.glb",
+      "bytes": 84992,
+      "sha256": "19b9b99c84d41c0b1124fe286ac3b99668d2f2d489d44affa559188881448d75"
+    },
+    {
+      "file": "village/Stable.glb",
+      "bytes": 444596,
+      "sha256": "c5ed9626d931c52b5a2b48d805bccd4232239da5ba677ca169730c036eb5b8c8"
+    },
+    {
+      "file": "village/Well.glb",
+      "bytes": 110340,
+      "sha256": "8e5158984421cfd8ec5040a318a2627911a6dcd7e4b43172bdd7d36f367ad3db"
+    }
+  ]
+}

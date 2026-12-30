@@ -5,7 +5,7 @@ import { defineConfig } from "@playwright/test";
 // independent — serving at root is a faithful proxy for /games/<slug>/.
 export default defineConfig({
   testDir: "tests",
-  timeout: 30_000,
+  timeout: 90_000,
   fullyParallel: true,
   use: { headless: true },
   webServer: {

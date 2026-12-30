@@ -52,10 +52,9 @@ test('sanctuaries drop pursuers so the waystone can be used',()=>{
 
 test('camera keeps Ash inside the safe band at the map edge',()=>{
  const view=cameraFor({x:40,y:40},1280,720);
- const sx=view.w/2+(40-view.cx)*view.scale,sy=view.h/2+(40-view.cy)*view.scale;
- assert.ok(sx>40&&sx<view.w-40);assert.ok(sy>70&&sy<view.h-160);
+ assert.ok(view.sx>40&&view.sx<view.w-40);assert.ok(view.sy>70&&view.sy<view.h-160);
  const south=cameraFor({x:2260,y:1600},1280,720);
- const ay=south.h/2+(1600-south.cy)*south.scale;assert.ok(ay<south.h-160);
+ assert.ok(south.sy<south.h-160);
 });
 
 test('old chapter saves migrate talents, missing spawns and earned drops',()=>{

@@ -116,22 +116,20 @@ copy `dist` directly into the portal. Vite `base: "./"` remains required.
 `src/rpg/data.js` defines characters/items, `world.js` terrain and navigation,
 `regions.js` regional landmarks, `campaign-story.js` later quests and epilogues,
 `state.js` saves/progression, `story.js` opening quests/dialogue, `engine.js` real-time
-simulation, `render.js` canvas artwork, `ui.js` panels, and `main.js` input/loop.
+simulation, `render.js` the 3D world, `ui.js` panels, and `main.js` input/loop.
 `render_game_to_text` exposes observable state and `advanceTime(ms)` steps the same
 simulation for controlled tests. Calling `advanceTime` pauses the wall clock until
 `resumeTime()` is called, so slow automation cannot move targets between inputs.
-No runtime dependencies were added.
+The 3D renderer uses three.js. Gameplay rules stay in the existing simulation.
 
 ## Illustrated world and animation
 
-The four regions now use detailed CC0 sprite artwork, animated characters and
-foliage, physical quest objects, flowing water, region atmosphere and spell
-effects. Ash gains an armored silhouette when equipped; bosses wind up and
-strike, creatures react to damage, and defeated enemies briefly fade. Foreground
-roofs and trees fade around Ash. Decorative motion respects reduced-motion
-preferences. Interface emblems scale cleanly and dialogue includes portraits.
+The four regions are a real-time 3D diorama: raised ground, water, bridges,
+camps, and rigged characters lit by hearths and forbidden fire. Ash, companions,
+and enemies animate through idle, movement, attacks, casts, dodges, hits, and
+death. Bosses are larger and carry distinct gear. Foreground trees and roofs
+fade when they would hide Ash. A quality setting trades shadows and bloom for
+speed, and a 2D fallback remains if WebGL is unavailable.
 
-See [ART_DIRECTION.md](ART_DIRECTION.md) for the resource comparison and visual
-architecture. In-game Art credits link to Pixel Frog's original CC0 Tiny Swords
-release and the exact provenance of the shipped files. No paid packs or new
-runtime dependencies were added.
+See [ART_DIRECTION.md](ART_DIRECTION.md) and [ASSETS.md](ASSETS.md). In-game Art
+credits list the Quaternius CC0 models and the original title art.

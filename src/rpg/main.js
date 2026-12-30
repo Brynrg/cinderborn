@@ -4,9 +4,10 @@ import {CAMP,NPCS,NODES,FOES,SKILLS,dist,enemyById,stats,WORLD} from './data.js'
 import {createGame,load,save,equip,talent,revive,notice,travel} from './state.js';
 import {tick,cast,navigate,selectTarget,cycleTarget,alive} from './engine.js';
 import {nearby,talk,choose,objective,people,standClear} from './story.js';
-import {draw} from './render.js';
+import {draw,screenToWorld,worldToScreen} from './render.js';
 import {loadArt,artStatus} from './art.js';
 import {animationStatus} from './actors.js';
+import {setQuality,getQuality} from './gl/renderer.js';
 import {trackedObjective} from './guidance.js';
 import {$,initUI,paintUI} from './ui.js';
 import {nodes,allNodes} from './regions.js';
@@ -45,6 +46,7 @@ function act(id){
  else if(kind==='track-quest'){ui.quest=value;ui.track=true;ui.screen=null;clearInput();focusWorld();}
  else if(id==='track')ui.track=!ui.track;
  else if(id==='sound')ui.sound=!ui.sound;
+ else if(kind==='quality'){setQuality(value);ui.quality=value;}
  else if(kind==='choice'){choose(state,value);persist();clearInput();if(!state.dialogue)focusWorld();}
  else if(kind==='equip'){equip(state,value);persist();}
  else if(kind==='talent'){talent(state,value);persist();}
@@ -57,13 +59,14 @@ function act(id){
 }
 function paint(){advanceTutorial(state,{moved:ui.walking||state.path.length>0});paintUI(state,ui,!!stored);view=draw(canvas,state,ui);}
 loadArt();initUI();
+document.documentElement.style.setProperty('--title-art',`url("${new URL('./art/title.jpg',document.baseURI).href}")`);
 document.addEventListener('click',event=>{
  const b=event.target.closest('button');if(b?.dataset.ui){act(b.dataset.ui);return;}if(b?.dataset.skill){skill(b.dataset.skill);return;}
  const map=event.target.closest('#world-map');if(map){const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(map.getScreenCTM().inverse());navigate(state,{x:p.x,y:p.y});ui.screen=null;ui.approach=null;focusWorld();paint();}
 });
 canvas.addEventListener('pointerdown',event=>{
  if(paused()||!view)return;
- const rect=canvas.getBoundingClientRect(),p={x:(event.clientX-rect.left-view.w/2)/view.scale+view.cx,y:(event.clientY-rect.top-view.h/2)/view.scale+view.cy};focusWorld();
+ const p=screenToWorld(canvas,event.clientX,event.clientY,state.player,view);focusWorld();
  const e=alive(state).filter(e=>dist(e,p)<(FOES[e.type].kind==='boss'?40:32)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
  if(e){selectTarget(state,e.id);ui.approach=null;return;}
  const n=[...people(state),...nodes(state).filter(n=>!state.collected.includes(n.id)&&!(n.kind==='seal'&&state.quests.seal))].find(n=>dist(n,p)<36);
@@ -101,8 +104,11 @@ function advance(dt){
  if(!state.dialogue&&!ui.walking&&!state.path.length){const n=people(state).find(n=>dist(n,state.player)<40);if(n)standClear(state,n);}
  if(ui.approach){const n=[...people(state),...nodes(state)].find(n=>n.id===ui.approach);if(n&&dist(n,state.player)<90){state.path=[];talk(state,n.id);ui.approach=null;clearInput();persist();}}
 }
-function frame(now){const dt=Math.min(.05,(now-lastTime)/1000);lastTime=now;if(!manualClock)advance(dt);view=draw(canvas,state,ui);if(now-lastPaint>100){paintUI(state,ui,!!stored);lastPaint=now;}if(now-lastSave>1000&&journeyStarted&&ui.screen!=='entry'){persist();lastSave=now;}requestAnimationFrame(frame);}
+let simCarry=0;
+function frame(now){const raw=Math.min(.25,(now-lastTime)/1000);lastTime=now;if(!manualClock){simCarry+=raw;while(simCarry>=1/60){advance(1/60);simCarry-=1/60;}}view=draw(canvas,state,ui);if(now-lastPaint>100){paintUI(state,ui,!!stored);lastPaint=now;}if(now-lastSave>1000&&journeyStarted&&ui.screen!=='entry'){persist();lastSave=now;}requestAnimationFrame(frame);}
 window.advanceTime=ms=>{manualClock=true;for(let t=0;t<ms;t+=1000/60)advance(Math.min(1000/60,ms-t)/1000);persist();paint();};
-window.resumeTime=()=>{manualClock=false;lastTime=performance.now();};
-window.render_game_to_text=()=>JSON.stringify({art:artStatus(),animation:animationStatus(),elapsed:state.time,zone:state.zone,campaign:state.campaign,tutorial:state.tutorial,nodes:nodes(state),mode:state.mode,screen:ui.screen,dialogue:state.dialogue,coordinateSystem:'World pixels. Origin northwest; x east, y south. WASD and click-to-move. Real-time combat.',world:WORLD,camera:view,player:{...state.player,maxHp:stats(state).maxHp},gear:state.gear,bag:state.bag,talents:state.talents,points:state.points,cooldowns:state.cooldowns,quests:state.quests,objective:trackedObjective(state,ui.quest),collected:state.collected,checkpoint:state.checkpoint,waystones:state.waystones,heat:state.heat,target:state.target,auto:state.auto,pathEnd:state.path.at(-1)||null,nearby:nearby(state),enemies:state.enemies.filter(e=>dist(e,state.player)<750).map(e=>({id:e.id,type:e.type,kind:FOES[e.type].kind,maxHp:e.maxHp||FOES[e.type].hp,name:FOES[e.type].name,x:e.x,y:e.y,hp:e.hp,dead:e.dead,aggro:e.aggro,windup:e.windup,mark:e.mark,recovery:e.recovery||0})),npcs:people(state).filter(n=>dist(n,state.player)<750),notices:state.notices.map(n=>n.text),kills:state.kills,deaths:state.deaths,saveFailed:ui.saveFailed});
+window.resumeTime=()=>{manualClock=false;simCarry=0;lastTime=performance.now();};
+window.worldToScreen=(x,y)=>worldToScreen(canvas,state.player,x,y,view);
+window.screenToWorld=(sx,sy)=>screenToWorld(canvas,sx,sy,state.player,view);
+window.render_game_to_text=()=>JSON.stringify({art:artStatus(),animation:animationStatus(),quality:getQuality(),elapsed:state.time,zone:state.zone,campaign:state.campaign,tutorial:state.tutorial,nodes:nodes(state),mode:state.mode,screen:ui.screen,dialogue:state.dialogue,coordinateSystem:'World pixels. Origin northwest; x east, y south. WASD and click-to-move. Real-time combat.',world:WORLD,camera:view,player:{...state.player,maxHp:stats(state).maxHp},gear:state.gear,bag:state.bag,talents:state.talents,points:state.points,cooldowns:state.cooldowns,quests:state.quests,objective:trackedObjective(state,ui.quest),collected:state.collected,checkpoint:state.checkpoint,waystones:state.waystones,heat:state.heat,target:state.target,auto:state.auto,pathEnd:state.path.at(-1)||null,nearby:nearby(state),enemies:state.enemies.filter(e=>dist(e,state.player)<750).map(e=>({id:e.id,type:e.type,kind:FOES[e.type].kind,maxHp:e.maxHp||FOES[e.type].hp,name:FOES[e.type].name,x:e.x,y:e.y,hp:e.hp,dead:e.dead,aggro:e.aggro,windup:e.windup,mark:e.mark,recovery:e.recovery||0})),npcs:people(state).filter(n=>dist(n,state.player)<750),notices:state.notices.map(n=>n.text),kills:state.kills,deaths:state.deaths,saveFailed:ui.saveFailed});
 new ResizeObserver(paint).observe($('rpg'));paint();requestAnimationFrame(frame);

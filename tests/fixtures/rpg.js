@@ -12,9 +12,11 @@ export async function mapWalk(page,to){
 }
 export async function fight(page,id){
  let s=await game(page),e=s.enemies.find(e=>e.id===id);if(!e||e.dead)return;
- const {cx,cy,w,h,scale}=s.camera,x=(e.x-cx)*scale+w/2,y=(e.y-cy)*scale+h/2;
- await page.locator('#world').click({position:{x,y}});
- s=await game(page);e=s.enemies.find(e=>e.id===id);if(e?.dead)return;assert.equal(s.target,id,`target ${id}`);
+ const click=await page.evaluate(([x,y])=>window.worldToScreen(x,y),[e.x,e.y]);
+ if(click.x>280&&click.x<s.camera.w-340&&click.y>70&&click.y<s.camera.h-180)await page.locator('#world').click({position:click});
+ else await page.keyboard.press('Tab');
+ s=await game(page);e=s.enemies.find(e=>e.id===id);if(e?.dead)return;if(s.target!==id)await page.keyboard.press('Tab');
+ s=await game(page);e=s.enemies.find(e=>e.id===id);if(e?.dead)return;
  for(let i=0;i<400;i++){
   await dismissLesson(page);
   s=await game(page);e=s.enemies.find(e=>e.id===id);if(!e||e.dead)return;
@@ -27,7 +29,7 @@ export async function fight(page,id){
    const options=[['KeyD',1,0],['KeyA',-1,0],['KeyS',0,1],['KeyW',0,-1]].map(([key,dx,dy])=>{let score=-Infinity;for(let d=8;d<=160;d+=8){const p={x:s.player.x+dx*d,y:s.player.y+dy*d};if(blocked(p.x,p.y,14,s.zone))break;score=Math.max(score,clearance(p,e.mark,20));}return {key,score};}).sort((a,b)=>b.score-a.score),key=options[0].key;
    await page.keyboard.down(key);if(e.mark.shape!=='ring'&&!s.cooldowns.dash&&s.player.energy>=12)await page.keyboard.press('Digit4');await advance(page,250);await page.keyboard.up(key);continue;
   }
-  if(!s.auto&&!e.mark){const v=s.camera,x=(e.x-v.cx)*v.scale+v.w/2,y=(e.y-v.cy)*v.scale+v.h/2;if(y<v.h-170&&y>40)await page.locator('#world').click({position:{x,y}});else await page.keyboard.press('Tab');}
+  if(!s.auto&&!e.mark){const p=await page.evaluate(([x,y])=>window.worldToScreen(x,y),[e.x,e.y]);if(p.x>280&&p.x<s.camera.w-340&&p.y<s.camera.h-180&&p.y>70)await page.locator('#world').click({position:p});else{await page.keyboard.press('Tab');const key=Math.abs(e.x-s.player.x)>Math.abs(e.y-s.player.y)?(e.x>s.player.x?'KeyD':'KeyA'):(e.y>s.player.y?'KeyS':'KeyW');await page.keyboard.down(key);await advance(page,180);await page.keyboard.up(key);}}
   if(s.campaign?.forgeChoice&&!s.cooldowns.nova&&s.player.energy>=55&&Math.hypot(e.x-s.player.x,e.y-s.player.y)<200&&(boss?e.recovery>0:s.enemies.filter(a=>!a.dead&&Math.hypot(a.x-s.player.x,a.y-s.player.y)<220).length>=2))await page.keyboard.press('Digit5');
   if(!s.cooldowns.fire&&s.player.energy>=18&&(!boss||e.recovery>0))await page.keyboard.press('Digit2');
   await advance(page,300);

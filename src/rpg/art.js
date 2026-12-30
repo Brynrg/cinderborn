@@ -1,12 +1,14 @@
 // Pixel Frog's original Tiny Swords CC0 release. See public/art/credits.html.
 const colors=['blue','red','purple','yellow'];
 export const ART_FILES=[...['warrior','pawn','archer','house','tower','castle'].flatMap(role=>colors.map(color=>`${role}-${color}`)),'tree','grass','elevation','water','foam','bridge','fire','explosion','death','gold','wood','mine',...Array.from({length:18},(_,i)=>`deco-${String(i+1).padStart(2,'0')}`)];
-const images=new Map(),failed=[];let started=false,loaded=0;
+const images=new Map(),failed=[];let started=false,loaded=0,extraReady=false;
 const treatments=new Map();
 export const artStatus=()=>({ready:loaded+failed.length===ART_FILES.length,loaded,total:ART_FILES.length,failed:[...failed]});
+export const groundReady=()=>extraReady;
 export function loadArt(){
  if(started)return;started=true;
  for(const key of ART_FILES){const img=new Image();images.set(key,img);img.onload=()=>loaded++;img.onerror=()=>failed.push(key);img.src=new URL(`./art/tiny-swords/${key}.png`,document.baseURI).href;}
+ const ground=new Image();images.set('ashen-ground',ground);ground.onload=ground.onerror=()=>{extraReady=true;};ground.src=new URL('./art/ashen-ground.jpg',document.baseURI).href;
 }
 export function artImage(key){const img=images.get(key);return img?.complete&&img.naturalWidth?img:null;}
 function treated(key,img,filter,col=0,row=0,cell=0){

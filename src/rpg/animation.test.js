@@ -18,6 +18,19 @@ test('player attacks and enemy windups transition into strike frames then recove
  let v=observeActor(null,{x:0,y:0,hp:100},0);v=observeActor(v,{x:0,y:0,hp:100},.1,{attack:.6});assert.equal(actorPose(v,.1).action,'attack');assert.equal(actorPose(v,.25).col,4);assert.equal(actorPose(v,.5).action,'idle');
  v=observeActor(v,{x:0,y:0,hp:100,windup:.2},.6);assert.equal(actorPose(v,.6,{windup:.2,duration:1.25}).action,'windup');v=observeActor(v,{x:0,y:0,hp:100,windup:0},.8);assert.equal(actorPose(v,.8).action,'attack');
 });
+test('warriors use front and back rows when walking toward or away from the camera',()=>{
+ let v=observeActor(null,{x:0,y:0,hp:100},0);
+ v=observeActor(v,{x:0,y:20,hp:100},.1);assert.equal(actorPose(v,.1,{kind:'warrior'}).action,'walk');assert.equal(actorPose(v,.1,{kind:'warrior'}).facing,'down');assert.equal(actorPose(v,.1,{kind:'warrior'}).row,4);
+ v=observeActor(v,{x:0,y:0,hp:100},.2);assert.equal(actorPose(v,.2,{kind:'warrior'}).facing,'up');assert.equal(actorPose(v,.2,{kind:'warrior'}).row,6);
+ v=observeActor(v,{x:20,y:0,hp:100},.3);assert.equal(actorPose(v,.3,{kind:'warrior'}).facing,'side');assert.equal(actorPose(v,.3,{kind:'warrior'}).row,1);
+ v=observeActor(v,{x:20,y:0,hp:100,windup:.2},.4);assert.equal(actorPose(v,.4,{kind:'warrior',windup:.2,duration:1.25}).row,2);
+});
+test('hit and dodge poses are presentation-only and recover to idle',()=>{
+ let v=observeActor(null,{x:0,y:0,hp:100},0,{dash:0});
+ v=observeActor(v,{x:0,y:0,hp:80},.1,{dash:0});assert.equal(actorPose(v,.1).action,'hit');
+ v=observeActor(v,{x:12,y:0,hp:80},.4,{dash:.2});assert.equal(actorPose(v,.4,{dash:.2}).action,'dodge');
+ v=observeActor(v,{x:12,y:0,hp:80},.8,{dash:0});assert.equal(actorPose(v,.8).action,'idle');
+});
 test('damage and death are presentation events; loading an old dead enemy does not replay death',()=>{
  const u={x:0,y:0,hp:100};let v=observeActor(null,u,0);v=observeActor(v,{...u,hp:80},1);assert.equal(v.hitAt,1);assert.equal(u.hp,100);
  v=observeActor(v,{...u,hp:0,dead:true},2);assert.equal(actorPose(v,2).action,'death');assert.equal(actorPose(v,2.35).col,3);assert.equal(v.deathAt,2);

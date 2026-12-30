@@ -9,5 +9,7 @@
   "emoji": "\ud83d\udd25",
   "entry": "index.html",
   "buildCommand": "npm run build",
-  "repo": "Brynrg/cinderborn"
+  "repo": "Brynrg/cinderborn",
+  "assetsDocumented": true,
+  "assetLicenseSummary": "Tiny Swords CC0 pixel art by Pixel Frog; original title illustration, ashen ground texture, creatures, VFX, and UI."
 }

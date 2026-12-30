@@ -22,3 +22,42 @@
 #combat-cue.opening{background:#153b32f5;border-color:#a1dfbc}
 .legacy-links{flex-wrap:wrap;gap:10px 20px}
 @media(max-width:650px){#hotbar button b{height:26px}#hotbar button b svg{width:24px;height:24px}.sprite-portrait{width:64px;height:64px;flex-basis:64px}.sprite-portrait img{left:-45px;top:-39px}.dialogue-person{gap:14px}}
+
+/* Ashen Ember: charcoal panels, brass edges, ember meters. */
+:root{--ink:#16110e;--gold:#e4c07a;--muted:#c2b6a4;color:#f0e6d2;background:#120e0c}
+body{background:#120e0c}
+button{border-color:#d7b57a55;background:#241c18}
+button:hover{border-color:#f0d39a;background:#3a2c24}
+button.primary{background:linear-gradient(#f0d39a,#d7a85a);color:#24180e;border-color:#f6e2b4}
+.glass{background:linear-gradient(145deg,#1c1612f2,#14100ef0);border-color:#d7b57a66;box-shadow:inset 0 1px #ffe6b018,0 10px 28px #00000066}
+#top{background:linear-gradient(#120e0cf0,#120e0c00)}
+.brand{color:#f0d39a}
+.brand span{letter-spacing:4px}
+nav button{background:#1a1412e8;border-color:#c9a66a55}
+.hero-sigil{background:linear-gradient(#e08a45,#8a3d28);border-color:#ffd49b88}
+.health i{background:linear-gradient(90deg,#7a2e24,#d46545)}
+.focus i{background:linear-gradient(90deg,#8a5a28,#e0b15a)}
+.meter{background:#0c0a09;border:1px solid #6a543888}
+#hotbar{background:linear-gradient(#1c1612f4,#120e0cf4);border-color:#d7b57a66}
+#hotbar button{background:linear-gradient(160deg,#3a2c22,#1a1410);border-color:#d7b57a66;box-shadow:inset 0 1px #ffe6b014}
+#hotbar button:hover{background:linear-gradient(160deg,#534032,#241c16)}
+#hotbar button b{color:#f0d39a}
+.location{background:#1a1412ee;border-color:#d7b57a55}
+.quest{background:linear-gradient(145deg,#1c1612f2,#14100ef0)}
+#panel{background:linear-gradient(145deg,#221a16fa,#14100efa);border-color:#e0c08088;box-shadow:inset 0 2px #ffe8ae18,0 30px 100px #000000aa}
+#overlay{background:#080604aa}
+#overlay.entry{justify-content:flex-start;align-items:center;padding:4vh 6vw;background-color:#0c0908;background-image:linear-gradient(90deg,#0c0908ee 0%,#0c0908aa 38%,#0c090855 62%,#0c090822 100%),var(--title-art);background-size:cover;background-position:center;backdrop-filter:none}
+#overlay.entry #panel{width:min(520px,92vw);text-align:left;padding:34px 38px;background:linear-gradient(160deg,#1a1412f2,#100c0af5);border:1px solid #e0c08088;border-top:3px solid #e0b15a;box-shadow:0 24px 80px #000000aa}
+.entry h1{font-size:68px;color:#f6e2b4;text-shadow:0 0 28px #ff9a4a33}
+.entry p.subtitle,#overlay.entry #panel .subtitle{color:#e8c992!important}
+.entry-mark{color:#ffbf70;text-shadow:0 0 32px #ff9a4a66}
+.entry-tags{justify-content:flex-start;color:#e0c080}
+.legacy-links{justify-content:flex-start}
+.sprite-portrait{border-color:#e0c080aa;background:radial-gradient(ellipse at 50% 70%,#6a4a32,#1a1410 68%)}
+.item{background:#2a2018aa;border-color:#d7b57a44}
+.talents button{background:#1c1612}
+#combat-cue.danger{background:#5a241cf5;border-color:#ffb080}
+#heat{background:#5a2a1ee8;border-color:#e0a06088}
+#tutorial{background:linear-gradient(145deg,#1c1612f4,#14100ef2)}
+.stats b{color:#f0d39a}
+h1,h2,h3{color:#f3e2bc}

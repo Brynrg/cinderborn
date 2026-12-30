@@ -55,15 +55,16 @@ function updateEnemy(s,e,dt){
  const reach=def.kind==='boss'?260:e.type==='wolf'&&s.zone==='march'?148:210;
  if(dist(e,p)<reach&&dist(p,camp)>240)e.aggro=true;
  if(!e.aggro)return;
- if(dist(p,{x:e.homeX,y:e.homeY})>470||dist(p,camp)<230){e.aggro=false;e.windup=0;e.mark=null;e.recovery=0;e.attackIndex=0;e.hp=def.hp;e.x=e.homeX;e.y=e.homeY;return;}
+ const leash=e.type==='wolf'&&s.zone==='march'?340:470;
+ if(dist(p,{x:e.homeX,y:e.homeY})>leash||dist(p,camp)<230){e.aggro=false;e.windup=0;e.mark=null;e.recovery=0;e.attackIndex=0;e.hp=def.hp;e.x=e.homeX;e.y=e.homeY;return;}
  s.combat=Math.max(s.combat,1);
  if(e.windup>0){
   e.windup=Math.max(0,e.windup-dt);if(e.windup<=0){const dodged=e.mark&&!inDanger(p,e.mark);if(e.mark&&inDanger(p,e.mark))hurt(s,def.atk+(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?14:0));s.effects.push({kind:'impact',...e.mark,life:.3,total:.3});e.mark=null;const opening=e.type!=='judge'||e.attackIndex%2===0;e.recovery=isBoss(e)&&opening?2.4:0;e.wait=isBoss(e)?opening?2.4:.45:dodged&&e.type==='wolf'?1.7:1.25;}return;
  }
  if(e.recovery>0)return;
  const range=def.range;
- if(dist(e,p)>Math.max(range*.8,48))toward(e,p,def.speed*(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?1.3:1),dt,s.zone);
- else if(dist(e,p)<46){const d=dist(e,p)||1;move(e,(e.x-p.x)/d*70*dt,(e.y-p.y)/d*70*dt,14,s.zone);}
+ if(dist(e,p)>Math.max(range*.8,74))toward(e,p,def.speed*(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?1.3:1),dt,s.zone);
+ else if(dist(e,p)<70){const d=dist(e,p)||1;move(e,(e.x-p.x)/d*110*dt,(e.y-p.y)/d*110*dt,14,s.zone);}
  if(dist(e,p)<=(isCampaignBoss(e)?440:range)&&!e.wait){
   const boss=isBoss(e);e.mark=boss?attackPlan(e,p,s.campaign.echoActive,s.campaign.echoes):{x:p.x,y:p.y,r:48};e.windup=boss?e.mark.duration:.65;e.attackIndex=(e.attackIndex||0)+1;
  }

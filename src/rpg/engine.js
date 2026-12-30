@@ -1,4 +1,4 @@
-import {FOES,SKILLS,CAMP,dist,stats,clamp,enemyById,skillCost,skillCooldown,potionHeal,skillUnlocked} from './data.js';
+import {FOES,SKILLS,CAMP,dist,stats,clamp,enemyById,skillCost,skillCooldown,potionHeal,skillUnlocked,exposed,fireHeat,firePower,heatDecay,roadWarned} from './data.js';
 import {isBoss,isCampaignBoss,isElite,damageMultiplier,attackPlan,foePlan} from './encounters.js';
 import {move,pathTo} from './world.js';
 import {gainXP,giveItem,notice,effect} from './state.js';
@@ -24,7 +24,7 @@ function kill(s,e){
  if(e.id==='hollowfang')notice(s,'Hollowfang falls. The caravan cache is unguarded.','gold');
 }
 function hitEnemy(s,e,amount,fire=false){if(!e||e.dead)return;const ward=bossBound(s,e);if(ward){notice(s,ward);return;}amount=Math.round(amount*damageMultiplier(e));e.hp-=amount;e.aggro=true;s.combat=4;effect(s,e.x,e.y-35,String(amount),fire?'#ffac63':'#fff0cb');if(e.hp<=0)kill(s,e);}
-function hurt(s,amount){if(s.player.dash>0||s.player.evade>0){effect(s,s.player.x,s.player.y-35,'Evaded','#d7f3ff');return;}amount=Math.round(amount*(s.player.shield>0?.5:1));s.player.hp=Math.max(0,s.player.hp-amount);s.combat=5;effect(s,s.player.x,s.player.y-35,`−${amount}`,'#ff8c7c');if(s.player.hp<=0){s.mode='fallen';s.auto=false;s.path=[];notice(s,'Ash has fallen. Iona can bring you back to the last hearth.');}}
+function hurt(s,amount){if(s.player.dash>0||s.player.evade>0){effect(s,s.player.x,s.player.y-35,'Evaded','#d7f3ff');return;}amount=Math.round(amount*(s.player.shield>0?.5:1)*(exposed(s)?1.15:1));s.player.hp=Math.max(0,s.player.hp-amount);s.combat=5;effect(s,s.player.x,s.player.y-35,`−${amount}`,'#ff8c7c');if(s.player.hp<=0){s.mode='fallen';s.auto=false;s.path=[];notice(s,'Ash has fallen. Iona can bring you back to the last hearth.');}}
 export function cast(s,id){
  if(s.mode!=='playing'||s.dialogue)return false;
  const p=s.player;if(!skillUnlocked(s,id))return false;if(s.cooldowns[id]>0){if(id==='dash')notice(s,'Veilstep is still recovering. Step out of the red circle.');return false;}
@@ -37,12 +37,11 @@ export function cast(s,id){
   const range=id==='slash'?90:440;
   if(!e||dist(p,e)>range){if(id==='fire')notice(s,'Select an enemy within Firebrand range.');return false;}
   p.face=Math.atan2(e.y-p.y,e.x-p.x);s.target=e.id;
-  if(id==='fire'){const first=s.heat<1;s.heat=Math.min(100,s.heat+18);s.effects.push({kind:'beam',x:p.x,y:p.y,tx:e.x,ty:e.y,life:.25,total:.25});if(first)notice(s,'Forbidden fire raises suspicion. It fades when you stop casting. At 60, nearby judges sense you from farther away.','danger');}
-  else s.effects.push({kind:'slash',x:p.x,y:p.y,angle:p.face,life:.18,total:.18});
-  hitEnemy(s,e,id==='fire'?stats(s).fire:stats(s).atk,id==='fire');
+  if(id==='fire'){const first=s.heat<1,power=firePower(s);s.heat=Math.min(100,s.heat+fireHeat(s));s.effects.push({kind:'beam',x:p.x,y:p.y,tx:e.x,ty:e.y,life:.25,total:.25});if(first)notice(s,'Forbidden fire raises suspicion. Later casts hit harder. At 60, strikes against you hit harder.','danger');hitEnemy(s,e,power,true);}
+  else{s.effects.push({kind:'slash',x:p.x,y:p.y,angle:p.face,life:.18,total:.18});hitEnemy(s,e,stats(s).atk);}
  }
  if(id==='mend'){if(p.hp>=stats(s).maxHp)return false;const n=38+(s.quests.herbsDone?10:0)+(s.campaign.medicine?20:0)+Math.max(0,s.player.level-5)*2;p.hp=Math.min(stats(s).maxHp,p.hp+n);effect(s,p.x,p.y-35,`+${n}`,'#bde0ad');}
- if(id==='nova'){const foes=alive(s).filter(e=>dist(e,p)<220);if(!foes.length){notice(s,'Move within 22m of an enemy for Cinderwake.');return false;}for(const foe of foes)hitEnemy(s,foe,stats(s).fire*1.2,true);s.heat=Math.min(100,s.heat+25);s.effects.push({kind:'impact',x:p.x,y:p.y,r:220,life:.6,total:.6});}
+ if(id==='nova'){const foes=alive(s).filter(e=>dist(e,p)<220);if(!foes.length){notice(s,'Move within 22m of an enemy for Cinderwake.');return false;}const power=firePower(s,1.2);for(const foe of foes)hitEnemy(s,foe,power,true);s.heat=Math.min(100,s.heat+fireHeat(s,25));s.effects.push({kind:'impact',x:p.x,y:p.y,r:220,life:.6,total:.6});}
  if(id==='aegis'){p.shield=5;effect(s,p.x,p.y-35,'NAMEWARD','#b9e0f5');}
  if(id==='dash'){p.dash=.14;p.evade=.72;s.path=[];s.auto=false;effect(s,p.x,p.y-40,'VEILSTEP','#d7f3ff');}
  p.energy-=skillCost(s,id);s.cooldowns[id]=skillCooldown(s,id);return true;
@@ -54,7 +53,7 @@ function updateEnemy(s,e,dt){
  if(e.dead){if(['wolf','raider'].includes(e.type)&&s.time>e.respawn&&dist(p,{x:e.homeX,y:e.homeY})>550){e.dead=false;e.hp=def.hp;e.x=e.homeX;e.y=e.homeY;e.wait=1;}return;}
  if(bossBound(s,e))return;
  e.wait=Math.max(0,e.wait-dt);e.recovery=Math.max(0,(e.recovery||0)-dt);
- const reach=def.kind==='boss'?260:e.type==='wolf'&&s.zone==='march'?148:210;
+ const reach=(def.kind==='boss'?260:e.type==='wolf'&&s.zone==='march'?148:210)+(roadWarned(s)&&s.zone==='forge'&&['enforcer','marksman','ashhound'].includes(e.type)?55:0);
  if(dist(e,p)<reach&&dist(p,camp)>280)e.aggro=true;
  if(!e.aggro){clearOfPeople(s,e,dt);if(e.hp<def.hp)e.hp=Math.min(def.hp,e.hp+dt);return;}
  const leash=e.type==='wolf'&&s.zone==='march'?340:470;
@@ -83,8 +82,8 @@ export function tick(s,dt,input={}){
  dt=Math.min(.05,dt);s.time+=dt;const p=s.player;
  for(const k of Object.keys(s.cooldowns))s.cooldowns[k]=Math.max(0,s.cooldowns[k]-dt);
  p.shield=Math.max(0,(p.shield||0)-dt);p.evade=Math.max(0,(p.evade||0)-dt);s.combat=Math.max(0,s.combat-dt);p.energy=Math.min(80,p.energy+dt*7);
- if(!s.combat)p.hp=Math.min(stats(s).maxHp,p.hp+dt*3);s.heat=Math.max(0,s.heat-dt*(s.combat?4:3));
- if(s.heat>=60&&!s.heatSpawned){s.heatSpawned=true;notice(s,'Your fire is exposed. Nearby judges sense you from farther away.','danger');}
+ if(!s.combat)p.hp=Math.min(stats(s).maxHp,p.hp+dt*3);
+ if(s.heat>=60&&!s.heatSpawned){s.heatSpawned=true;notice(s,'Your fire is exposed. Strikes against you hit harder.','danger');}
  if(s.heat<30)s.heatSpawned=false;
  const dx=(input.right?1:0)-(input.left?1:0),dy=(input.down?1:0)-(input.up?1:0);
  if(dx||dy){p.face=Math.atan2(dy,dx);s.path=[];s.auto=false;}
@@ -96,4 +95,5 @@ export function tick(s,dt,input={}){
  for(const e of s.enemies){if(s.heat>=60&&(isBoss(e)||['jailer','enforcer','champion'].includes(e.type))&&!bossBound(s,e)&&dist(e,p)<360)e.aggro=true;updateEnemy(s,e,dt);if(s.mode==='fallen')break;}
  if(!p.dash)for(const e of alive(s)){if(!e.aggro)continue;const gap=dist(p,e);if(gap<68){const push=Math.min(68-gap,220*dt),dx=gap?(p.x-e.x)/gap:Math.cos(p.face+Math.PI),dy=gap?(p.y-e.y)/gap:Math.sin(p.face+Math.PI);move(p,dx*push,dy*push,14,s.zone);}}
  for(const f of s.effects)f.life-=dt;s.effects=s.effects.filter(f=>f.life>0);s.notices=s.notices.filter(n=>n.until>s.time);
+ s.heat=Math.max(0,s.heat-dt*heatDecay(s));
 }

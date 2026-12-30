@@ -164,6 +164,8 @@ body {
 }
 #diffrow .diff.selected { border-color: var(--ink); border-width: 2px; }
 
+#title .card a { color: var(--ink); }
+#panel .sub a { color: var(--ink); }
 #continue { background: var(--vellum); border: 1px solid var(--gold); color: var(--ink); margin-left: 10px; }
 #continue.hidden { display: none; }
 

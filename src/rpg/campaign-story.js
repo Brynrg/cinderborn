@@ -18,7 +18,7 @@ const point=(zone,id)=>regionData(zone).nodes.find(n=>n.id===id);
 const goal=(s,zone,title,text,target)=>({title,text:zone===s.zone?text:`Travel to ${regionData(zone).name}. ${text}`,target:destination(s,zone,target)});
 export function campaignObjective(s){
  const c=s.campaign,local=s.zone;
- if(!c.forgeAccepted)return goal(s,'forge','The price of iron','Speak to Kargan in Cinderreach.',npc(s,'forge','kargan'));
+ if(!c.forgeAccepted)return goal(s,'forge','The price of iron','Follow the eastern road into Cinderreach and speak to Kargan.',npc(s,'forge','kargan'));
  if(!c.forgeChoice){
   const vents=regionData('forge').nodes.filter(n=>n.kind==='vent'&&!s.collected.includes(n.id));
   if(vents.length)return goal(s,'forge','Break the furnace levy',`Close the three pressure valves · ${3-vents.length}/3. Defeat each valve’s guard.`,vents[0]);

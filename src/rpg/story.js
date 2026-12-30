@@ -7,13 +7,13 @@ export function nearby(s){return [...people(s),...nodes(s).filter(n=>!s.collecte
 export function objective(s){
  const q=s.quests;
  if(s.zone!=='march'||q.complete)return campaignObjective(s);
- if(!q.metRook)return {title:'A borrowed name',text:'Speak to Rook at Emberrest Camp.',target:NPCS[0]};
- if(!q.oath&&!q.defiant)return {title:'The champion’s bargain',text:'Find Vesper across the Ashen Causeway.',target:NPCS.find(n=>n.id==='vesper')};
- if(q.oath&&!q.mara)return {title:'Keep your word',text:'Defeat the north jailer, then free Mara.',target:enemyById(s,'north-jailer').dead?NPCS.find(n=>n.id==='mara'):enemyById(s,'north-jailer')};
- if(q.oath&&!q.brann)return {title:'The bridgewright',text:'Defeat the south jailer, then free Brann.',target:enemyById(s,'south-jailer').dead?NPCS.find(n=>n.id==='brann'):enemyById(s,'south-jailer')};
- if(!q.seal)return {title:'A seal taken by fire',text:enemyById(s,'seal-warden').dead?'Claim the seal at the northern shrine.':'Defeat the Seal Warden in the northern ruins.',target:enemyById(s,'seal-warden').dead?NODES.find(n=>n.id==='shrine'):enemyById(s,'seal-warden')};
- if(!enemyById(s,'arbiter').dead)return {title:'The judges will not yield',text:'Defeat the Arbiter guarding the eastern road.',target:enemyById(s,'arbiter')};
- if(!q.complete)return {title:'Beyond the causeway',text:'Reach the Conclave road and complete the chapter.',target:NODES.find(n=>n.id==='exit')};
+ if(!q.metRook)return {title:'A borrowed name',text:'Walk to Rook at the Emberrest tents. Press E to speak, then accept his charge.',target:NPCS[0]};
+ if(!q.oath&&!q.defiant)return {title:'The champion’s bargain',text:'Follow the eastern road to Vesper on the Ashen Causeway. Wolves hunt the path—Tab to target, Space to strike.',target:NPCS.find(n=>n.id==='vesper')};
+ if(q.oath&&!q.mara)return {title:'Keep your word',text:'Take the north path, defeat the jailer, then press E to free Mara.',target:enemyById(s,'north-jailer').dead?NPCS.find(n=>n.id==='mara'):enemyById(s,'north-jailer')};
+ if(q.oath&&!q.brann)return {title:'The bridgewright',text:'Take the south quarry road, defeat the jailer, then press E to free Brann.',target:enemyById(s,'south-jailer').dead?NPCS.find(n=>n.id==='brann'):enemyById(s,'south-jailer')};
+ if(!q.seal)return {title:'A seal taken by fire',text:enemyById(s,'seal-warden').dead?'Press E at the northern shrine to claim the trial seal.':'Follow the northern ruins and defeat the Seal Warden.',target:enemyById(s,'seal-warden').dead?NODES.find(n=>n.id==='shrine'):enemyById(s,'seal-warden')};
+ if(!enemyById(s,'arbiter').dead)return {title:'The judges will not yield',text:'Defeat the Arbiter on the eastern road. Step out of marked strikes, then hit during the opening.',target:enemyById(s,'arbiter')};
+ if(!q.complete)return {title:'Beyond the causeway',text:'Walk east to the Conclave road and press E to finish the chapter.',target:NODES.find(n=>n.id==='exit')};
  return {title:'A name of your own',text:'Explore, improve your equipment, or take another road bounty from Rook.',target:NPCS[0]};
 }
 export function talk(s,id){

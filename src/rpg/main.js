@@ -10,22 +10,29 @@ import {animationStatus} from './actors.js';
 import {trackedObjective} from './guidance.js';
 import {$,initUI,paintUI} from './ui.js';
 import {nodes,allNodes} from './regions.js';
+import {advanceTutorial,markTutorial} from './tutorial.js';
 let storage;try{storage=window.localStorage;}catch{/* Play remains available without storage. */}
-let stored=load(storage),state=stored||createGame();
-let ui={screen:'entry',track:true,sound:false,saveFailed:false,lastModal:null,walking:false,approach:null};
+let stored=load(storage),state=stored||createGame(),journeyStarted=!!stored;
+let ui={screen:'entry',track:true,sound:false,saveFailed:false,lastModal:null,walking:false,approach:null,helpFrom:null,restartFrom:null,quest:'story'};
 const canvas=$('world'),keys=new Set();let view,lastTime=performance.now(),lastPaint=0,lastSave=0,manualClock=false,audio;
 const paused=()=>!!ui.screen||!!state.dialogue||state.mode!=='playing';
-function persist(){ui.saveFailed=!save(storage,state);stored=state;}
+function persist(){if(!journeyStarted)return;ui.saveFailed=!save(storage,state);stored=state;}
 function clearInput(){keys.clear();ui.walking=false;}
 function focusWorld(){canvas.focus({preventScroll:true});}
 function sound(id){if(!ui.sound)return;try{audio??=new AudioContext();audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.type=id==='fire'?'sawtooth':'sine';o.frequency.value=id==='mend'?560:id==='slash'?140:320;g.gain.setValueAtTime(.035,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.15);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.15);}catch{/* Silent fallback. */}}
 function skill(id){if(paused())return;if(cast(state,id)){sound(id);persist();}paint();}
 function interact(){if(paused())return;const n=nearby(state);if(n){talk(state,n.id);clearInput();persist();}else notice(state,'Move near a person, plant, chest or hearth.');paint();}
+function openHelp(from){ui.helpFrom=from;ui.screen='help';clearInput();}
 function act(id){
  const [kind,value]=id.split(':');
- if(id==='new'){state=createGame();ui.quest='story';ui.screen=null;ui.approach=null;clearInput();persist();focusWorld();}
- else if(id==='continue'){ui.screen=null;focusWorld();}
- else if(id==='close'){ui.screen=null;state.dialogue=null;clearInput();persist();focusWorld();}
+ if(id==='new'){state=createGame();journeyStarted=true;ui.quest='story';ui.screen=null;ui.approach=null;ui.helpFrom=null;ui.restartFrom=null;clearInput();persist();focusWorld();}
+ else if(id==='continue'){journeyStarted=true;ui.screen=null;ui.helpFrom=null;focusWorld();}
+ else if(id==='help'){if(state.dialogue||state.mode==='fallen')return;openHelp(ui.screen==='entry'||ui.helpFrom==='entry'?'entry':ui.screen==='pause'?'pause':null);}
+ else if(id==='help-back'){ui.screen=ui.helpFrom==='pause'?'pause':ui.helpFrom==='entry'?'entry':null;}
+ else if(id==='close'){ui.screen=ui.helpFrom==='pause'&&ui.screen==='help'?'pause':null;ui.helpFrom=null;state.dialogue=null;clearInput();persist();focusWorld();}
+ else if(id==='restart'){if(state.mode!=='playing'||state.dialogue)return;ui.restartFrom=ui.screen==='entry'?'entry':null;ui.screen='restart';clearInput();}
+ else if(id==='restart-cancel'){ui.screen=ui.restartFrom==='entry'?'entry':null;ui.restartFrom=null;if(!ui.screen)focusWorld();}
+ else if(kind==='dismiss-tutorial'){markTutorial(state,value);persist();}
  else if(id==='revive'){revive(state);ui.screen=null;persist();focusWorld();}
  else if(id==='interact')return interact();
  else if(kind==='track-quest'){ui.quest=value;ui.track=true;ui.screen=null;clearInput();focusWorld();}
@@ -38,10 +45,10 @@ function act(id){
   if(state.combat>0||!state.waystones.includes(value))return;
   const p=allNodes().find(n=>n.id===value);if(!p||!travel(state,p.zone,p.id))return;ui.approach=null;ui.screen=null;persist();focusWorld();
  }
- else if(['character','journal','map','pause','restart'].includes(id)){if(state.mode!=='playing'||state.dialogue)return;ui.screen=ui.screen===id?null:id;clearInput();state.auto=false;}
+ else if(['character','journal','map','pause'].includes(id)){if(state.mode!=='playing'||state.dialogue)return;ui.screen=ui.screen===id?null:id;clearInput();state.auto=false;}
  paint();
 }
-function paint(){paintUI(state,ui,!!stored);view=draw(canvas,state,ui);}
+function paint(){advanceTutorial(state,{moved:ui.walking||state.path.length>0});paintUI(state,ui,!!stored);view=draw(canvas,state,ui);}
 loadArt();initUI();
 document.addEventListener('click',event=>{
  const b=event.target.closest('button');if(b?.dataset.ui){act(b.dataset.ui);return;}if(b?.dataset.skill){skill(b.dataset.skill);return;}
@@ -59,9 +66,10 @@ canvas.addEventListener('pointerdown',event=>{
 });
 const movement=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space']);
 document.addEventListener('keydown',event=>{
- if(event.code==='Escape'){event.preventDefault();if(state.mode==='fallen')return;if(state.dialogue){state.dialogue=null;persist();}else ui.screen=ui.screen?null:'pause';clearInput();paint();return;}
+ if(event.code==='Escape'){event.preventDefault();if(state.mode==='fallen')return;if(state.dialogue){state.dialogue=null;persist();}else if(ui.screen==='help')ui.screen=ui.helpFrom==='pause'?'pause':ui.helpFrom==='entry'?'entry':null;else if(ui.screen==='entry')return;else if(ui.screen==='restart')ui.screen=ui.restartFrom==='entry'?'entry':null;else ui.screen=ui.screen?null:'pause';clearInput();paint();return;}
  if(event.code==='KeyF'&&!event.repeat){event.preventDefault();(document.fullscreenElement?document.exitFullscreen():$('rpg').requestFullscreen()).catch(()=>{});return;}
- if(ui.screen==='entry'||state.dialogue||state.mode==='fallen')return;
+ if(event.code==='KeyH'&&!event.repeat){event.preventDefault();if(ui.screen==='help')ui.screen=ui.helpFrom==='pause'?'pause':ui.helpFrom==='entry'?'entry':null;else if(!state.dialogue&&state.mode==='playing')openHelp(ui.screen==='entry'?'entry':ui.screen==='pause'?'pause':null);paint();return;}
+ if(ui.screen==='entry'||ui.screen==='help'||state.dialogue||state.mode==='fallen')return;
  if(['KeyC','KeyI','KeyJ','KeyM'].includes(event.code)&&!event.repeat){event.preventDefault();act(event.code==='KeyJ'?'journal':event.code==='KeyM'?'map':'character');return;}
  if(paused())return;
  if(movement.has(event.code)){event.preventDefault();keys.add(event.code);ui.approach=null;}
@@ -79,10 +87,11 @@ function advance(dt){
  if(paused())return;
  const input={up:keys.has('KeyW')||keys.has('ArrowUp'),down:keys.has('KeyS')||keys.has('ArrowDown'),left:keys.has('KeyA')||keys.has('ArrowLeft'),right:keys.has('KeyD')||keys.has('ArrowRight'),attack:keys.has('Space')};
  ui.walking=input.up||input.down||input.left||input.right;tick(state,dt,input);
+ advanceTutorial(state,{moved:ui.walking||state.path.length>0,attacked:input.attack});
  if(ui.approach){const n=[...people(state),...nodes(state)].find(n=>n.id===ui.approach);if(n&&dist(n,state.player)<90){state.path=[];talk(state,n.id);ui.approach=null;clearInput();persist();}}
 }
-function frame(now){const dt=Math.min(.05,(now-lastTime)/1000);lastTime=now;if(!manualClock)advance(dt);view=draw(canvas,state,ui);if(now-lastPaint>100){paintUI(state,ui,!!stored);lastPaint=now;}if(now-lastSave>1000&&ui.screen!=='entry'){persist();lastSave=now;}requestAnimationFrame(frame);}
+function frame(now){const dt=Math.min(.05,(now-lastTime)/1000);lastTime=now;if(!manualClock)advance(dt);view=draw(canvas,state,ui);if(now-lastPaint>100){paintUI(state,ui,!!stored);lastPaint=now;}if(now-lastSave>1000&&journeyStarted&&ui.screen!=='entry'){persist();lastSave=now;}requestAnimationFrame(frame);}
 window.advanceTime=ms=>{manualClock=true;for(let t=0;t<ms;t+=1000/60)advance(Math.min(1000/60,ms-t)/1000);persist();paint();};
 window.resumeTime=()=>{manualClock=false;lastTime=performance.now();};
-window.render_game_to_text=()=>JSON.stringify({art:artStatus(),animation:animationStatus(),elapsed:state.time,zone:state.zone,campaign:state.campaign,nodes:nodes(state),mode:state.mode,screen:ui.screen,dialogue:state.dialogue,coordinateSystem:'World pixels. Origin northwest; x east, y south. WASD and click-to-move. Real-time combat.',world:WORLD,camera:view,player:{...state.player,maxHp:stats(state).maxHp},gear:state.gear,bag:state.bag,talents:state.talents,points:state.points,cooldowns:state.cooldowns,quests:state.quests,objective:trackedObjective(state,ui.quest),collected:state.collected,checkpoint:state.checkpoint,waystones:state.waystones,heat:state.heat,target:state.target,auto:state.auto,pathEnd:state.path.at(-1)||null,nearby:nearby(state),enemies:state.enemies.filter(e=>dist(e,state.player)<750).map(e=>({id:e.id,type:e.type,kind:FOES[e.type].kind,maxHp:FOES[e.type].hp,name:FOES[e.type].name,x:e.x,y:e.y,hp:e.hp,dead:e.dead,aggro:e.aggro,windup:e.windup,mark:e.mark,recovery:e.recovery||0})),npcs:people(state).filter(n=>dist(n,state.player)<750),notices:state.notices.map(n=>n.text),kills:state.kills,deaths:state.deaths,saveFailed:ui.saveFailed});
+window.render_game_to_text=()=>JSON.stringify({art:artStatus(),animation:animationStatus(),elapsed:state.time,zone:state.zone,campaign:state.campaign,tutorial:state.tutorial,nodes:nodes(state),mode:state.mode,screen:ui.screen,dialogue:state.dialogue,coordinateSystem:'World pixels. Origin northwest; x east, y south. WASD and click-to-move. Real-time combat.',world:WORLD,camera:view,player:{...state.player,maxHp:stats(state).maxHp},gear:state.gear,bag:state.bag,talents:state.talents,points:state.points,cooldowns:state.cooldowns,quests:state.quests,objective:trackedObjective(state,ui.quest),collected:state.collected,checkpoint:state.checkpoint,waystones:state.waystones,heat:state.heat,target:state.target,auto:state.auto,pathEnd:state.path.at(-1)||null,nearby:nearby(state),enemies:state.enemies.filter(e=>dist(e,state.player)<750).map(e=>({id:e.id,type:e.type,kind:FOES[e.type].kind,maxHp:FOES[e.type].hp,name:FOES[e.type].name,x:e.x,y:e.y,hp:e.hp,dead:e.dead,aggro:e.aggro,windup:e.windup,mark:e.mark,recovery:e.recovery||0})),npcs:people(state).filter(n=>dist(n,state.player)<750),notices:state.notices.map(n=>n.text),kills:state.kills,deaths:state.deaths,saveFailed:ui.saveFailed});
 new ResizeObserver(paint).observe($('rpg'));paint();requestAnimationFrame(frame);

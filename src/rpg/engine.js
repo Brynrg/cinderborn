@@ -1,5 +1,5 @@
 import {FOES,SKILLS,CAMP,dist,stats,clamp,enemyById,skillCost,skillCooldown,potionHeal,skillUnlocked} from './data.js';
-import {isBoss,isCampaignBoss,damageMultiplier,attackPlan} from './encounters.js';
+import {isBoss,isCampaignBoss,isElite,damageMultiplier,attackPlan,foePlan} from './encounters.js';
 import {move,pathTo} from './world.js';
 import {gainXP,giveItem,notice,effect} from './state.js';
 import {regionData} from './regions.js';
@@ -61,17 +61,21 @@ function updateEnemy(s,e,dt){
  if(dist(p,{x:e.homeX,y:e.homeY})>leash||dist(p,camp)<280){e.aggro=false;e.windup=0;e.mark=null;e.recovery=0;e.attackIndex=0;e.x=e.homeX;e.y=e.homeY;return;}
  s.combat=Math.max(s.combat,1);
  clearOfPeople(s,e,dt);
+ const post=e.type==='jailer'?170:0;
+ if(post&&dist(p,{x:e.homeX,y:e.homeY})>post+50){e.windup=0;e.mark=null;toward(e,{x:e.homeX,y:e.homeY},def.speed,dt,s.zone);return;}
  if(e.windup>0){
-  e.windup=Math.max(0,e.windup-dt);if(e.windup<=0){const dodged=e.mark&&!inDanger(p,e.mark);if(e.mark&&inDanger(p,e.mark))hurt(s,def.atk+(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?14:0));else if(dodged)effect(s,p.x,p.y-35,'Evaded','#d7f3ff');s.effects.push({kind:'impact',...e.mark,life:.3,total:.3});e.mark=null;const opening=e.type!=='judge'||e.attackIndex%2===0;e.recovery=isBoss(e)&&opening?2.4:dodged?(e.type==='wolf'?1.7:.9):0;e.wait=isBoss(e)?opening?2.4:.45:dodged&&e.type==='wolf'?1.7:1.25;}return;
+  e.windup=Math.max(0,e.windup-dt);if(e.windup<=0){const dodged=e.mark&&!inDanger(p,e.mark);if(e.mark&&inDanger(p,e.mark))hurt(s,def.atk+(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?14:0));else if(dodged)effect(s,p.x,p.y-35,'Evaded','#d7f3ff');s.effects.push({kind:'impact',...e.mark,life:.3,total:.3});e.mark=null;const opening=e.type!=='judge'||e.attackIndex%2===0;e.recovery=isBoss(e)&&opening?2.4:isElite(e)&&dodged?1.5:dodged?(e.type==='wolf'?1.7:.9):0;e.wait=isBoss(e)?opening?2.4:.45:isElite(e)&&dodged?1.5:dodged&&e.type==='wolf'?1.7:1.25;}return;
  }
  if(e.recovery>0)return;
  const range=def.range;
- if(dist(e,p)>Math.max(range*.8,74))toward(e,p,def.speed*(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?1.3:1),dt,s.zone);
+ if(['marksman','wisp'].includes(e.type)&&dist(e,p)<130){const d=dist(e,p)||1;move(e,(e.x-p.x)/d*def.speed*dt,(e.y-p.y)/d*def.speed*dt,14,s.zone);}
+ else if(dist(e,p)>Math.max(range*.8,74))toward(e,p,def.speed*(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?1.3:1),dt,s.zone);
  else if(dist(e,p)<70&&!people(s).some(n=>dist(e,n)<80)){const d=dist(e,p)||1;move(e,(e.x-p.x)/d*110*dt,(e.y-p.y)/d*110*dt,14,s.zone);}
  for(const other of s.enemies){if(other===e||other.dead)continue;const gap=dist(e,other);if(gap>0&&gap<58){const d=gap;move(e,(e.x-other.x)/d*90*dt,(e.y-other.y)/d*90*dt,14,s.zone);}}
  clearOfPeople(s,e,dt);
- if(dist(e,p)<=(isCampaignBoss(e)?440:range)&&!e.wait){
-  const boss=isBoss(e);e.mark=boss?attackPlan(e,p,s.campaign.echoActive,s.campaign.echoes):{x:p.x,y:p.y,r:48};e.windup=boss?e.mark.duration:.65;e.attackIndex=(e.attackIndex||0)+1;
+ if(post&&dist(e,{x:e.homeX,y:e.homeY})>post)toward(e,{x:e.homeX,y:e.homeY},def.speed,dt,s.zone);
+ if(dist(e,p)<=(isCampaignBoss(e)?440:Math.max(range,78))&&!e.wait){
+  const boss=isBoss(e);e.mark=boss?attackPlan(e,p,s.campaign.echoActive,s.campaign.echoes):foePlan(e,p)||{x:p.x,y:p.y,r:48};e.windup=e.mark.duration||.65;e.attackIndex=(e.attackIndex||0)+1;
  }
 }
 export function tick(s,dt,input={}){

@@ -23,11 +23,11 @@ export async function fight(page,id){
   if(s.player.hp<s.player.maxHp*.35)await page.keyboard.press('KeyQ');
   if(s.zone!=='march'&&s.campaign?.archiveChoice&&e.mark&&s.player.hp<s.player.maxHp*.5&&!s.cooldowns.aegis&&s.player.energy>=28)await page.keyboard.press('Digit6');
   const boss=e.kind==='boss'||['warden','commander'].includes(e.type);if(boss&&page.captureCombat)await page.captureCombat(s,e);
-  if(boss&&e.mark&&inDanger(s.player,e.mark,20)){
+  if(e.mark&&inDanger(s.player,e.mark,20)){
    const options=[['KeyD',1,0],['KeyA',-1,0],['KeyS',0,1],['KeyW',0,-1]].map(([key,dx,dy])=>{let score=-Infinity;for(let d=8;d<=160;d+=8){const p={x:s.player.x+dx*d,y:s.player.y+dy*d};if(blocked(p.x,p.y,14,s.zone))break;score=Math.max(score,clearance(p,e.mark,20));}return {key,score};}).sort((a,b)=>b.score-a.score),key=options[0].key;
    await page.keyboard.down(key);if(e.mark.shape!=='ring'&&!s.cooldowns.dash&&s.player.energy>=12)await page.keyboard.press('Digit4');await advance(page,250);await page.keyboard.up(key);continue;
   }
-  if(!s.auto&&!e.mark){const v=s.camera;await page.locator('#world').click({position:{x:(e.x-v.cx)*v.scale+v.w/2,y:(e.y-v.cy)*v.scale+v.h/2}});}
+  if(!s.auto&&!e.mark){const v=s.camera,x=(e.x-v.cx)*v.scale+v.w/2,y=(e.y-v.cy)*v.scale+v.h/2;if(y<v.h-170&&y>40)await page.locator('#world').click({position:{x,y}});else await page.keyboard.press('Tab');}
   if(s.campaign?.forgeChoice&&!s.cooldowns.nova&&s.player.energy>=55&&Math.hypot(e.x-s.player.x,e.y-s.player.y)<200&&(boss?e.recovery>0:s.enemies.filter(a=>!a.dead&&Math.hypot(a.x-s.player.x,a.y-s.player.y)<220).length>=2))await page.keyboard.press('Digit5');
   if(!s.cooldowns.fire&&s.player.energy>=18&&(!boss||e.recovery>0))await page.keyboard.press('Digit2');
   await advance(page,300);

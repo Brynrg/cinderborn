@@ -1,6 +1,7 @@
 import {CAMP,SPAWNS,FOES,ITEMS,stats,levelCost,clamp,WORLD,TALENT_CAP} from './data.js';
 import {REGIONS,regionData,allNodes,newEnemies,campaignDefaults,unlocked} from './regions.js';
 import {validMark} from './telegraphs.js';
+import {emptyTutorial,migrateTutorial,TUTORIAL_IDS} from './tutorial.js';
 const savedMaxHp=(type,version)=>version===3?FOES[type].hp:version===2?({bailiff:740,archivist:1060,judge:1600}[type]||FOES[type].hp):({warden:165,commander:235}[type]||FOES[type].hp);
 export const SAVE_KEY='cinderborn-rpg-v1';
 export function createGame(){return {
@@ -9,7 +10,7 @@ export function createGame(){return {
  quests:{metRook:false,herbs:false,herbsDone:false,bounty:false,bountyKills:0,bountyRuns:0,oath:false,defiant:false,mara:false,brann:false,seal:false,complete:false},
  collected:[],waystones:['campfire'],checkpoint:'campfire',heat:0,heatSpawned:false,cooldowns:{slash:0,fire:0,mend:0,dash:0,potion:0,nova:0,aegis:0},
  enemies:newEnemies(),
- target:null,path:[],auto:false,effects:[],notices:[],dialogue:null,kills:0,deaths:0,combat:0,
+ target:null,path:[],auto:false,effects:[],notices:[],dialogue:null,kills:0,deaths:0,combat:0,tutorial:emptyTutorial(),
 };}
 export function notice(s,text,tone='info'){s.notices.unshift({text,tone,until:s.time+5});s.notices=s.notices.slice(0,4);}
 export function effect(s,x,y,text,color='#f5d28a'){s.effects.push({x,y,text,color,life:1.2,total:1.2});}
@@ -54,6 +55,7 @@ export function validSave(s){
  if(!Object.hasOwn(REGIONS,zone)||!unlocked({...s,campaign:c},zone)||!number(p.shield??0,0,5))return false;
  if(!Array.isArray(s.collected)||s.collected.some(k=>!known.some(n=>n.id===k))||!Array.isArray(s.waystones)||s.waystones.some(k=>!known.some(n=>n.id===k&&n.kind==='rest'))||!s.waystones.includes(s.checkpoint))return false;
  if(!Object.entries(campaignDefaults()).every(([k,v])=>typeof c[k]===typeof v))return false;
+ if(s.tutorial!==undefined&&(!s.tutorial||!Array.isArray(s.tutorial.seen)||s.tutorial.seen.some(id=>typeof id!=='string'||!TUTORIAL_IDS.includes(id))))return false;
  if(!['','workers','house'].includes(c.forgeChoice)||!['','forged','focus'].includes(c.temper)||!['','mercy','debt'].includes(c.oryn)||!['','publish','conceal'].includes(c.archiveChoice)||!['','free','crown','accord'].includes(c.ending)||!Number.isInteger(c.bellStep)||!number(c.bellStep,0,2)||!Number.isInteger(c.echoes)||!number(c.echoes,0,1e6))return false;
  const validEnemies=(enemies,id)=>Array.isArray(enemies)&&enemies.length===regionData(id).spawns.length&&regionData(id).spawns.every(([key,type])=>enemies.filter(e=>e?.id===key&&e.type===type).length===1)&&enemies.every(e=>(e.recovery===undefined||number(e.recovery,0,2.4))&&(e.attackIndex===undefined||(Number.isInteger(e.attackIndex)&&number(e.attackIndex,0,1e7)))&&number(e.x,0,WORLD.width)&&number(e.y,0,WORLD.height)&&number(e.hp,0,savedMaxHp(e.type,s.encounterVersion))&&typeof e.dead==='boolean'&&number(e.windup,0,2)&&number(e.wait,0,10)&&number(e.respawn,0,1e9)&&validMark(e.mark));
  if(!validEnemies(s.enemies,zone))return false;
@@ -62,7 +64,7 @@ export function validSave(s){
  return true;
 }
 export function load(storage){try{const s=JSON.parse(storage.getItem(SAVE_KEY));if(!validSave(s))return null;
- s.zone??='march';s.regions??={};s.campaign??=campaignDefaults();s.player.shield??=0;s.cooldowns.nova??=0;s.cooldowns.aegis??=0;if(s.encounterVersion!==3){for(const enemies of [s.enemies,...Object.values(s.regions).map(r=>r.enemies)])for(const e of enemies){if(!e.dead)e.hp=Math.round(e.hp/savedMaxHp(e.type,s.encounterVersion)*FOES[e.type].hp);}s.encounterVersion=3;}s.path=[];s.auto=false;s.target=null;s.effects=[];s.notices=[];s.dialogue=null;
+ s.zone??='march';s.regions??={};s.campaign??=campaignDefaults();s.player.shield??=0;s.cooldowns.nova??=0;s.cooldowns.aegis??=0;migrateTutorial(s);if(s.encounterVersion!==3){for(const enemies of [s.enemies,...Object.values(s.regions).map(r=>r.enemies)])for(const e of enemies){if(!e.dead)e.hp=Math.round(e.hp/savedMaxHp(e.type,s.encounterVersion)*FOES[e.type].hp);}s.encounterVersion=3;}s.path=[];s.auto=false;s.target=null;s.effects=[];s.notices=[];s.dialogue=null;
  for(const [zone,enemies] of [[s.zone,s.enemies],...Object.entries(s.regions).map(([id,r])=>[id,r.enemies])])for(const e of enemies){const original=newEnemies(zone).find(a=>a.id===e.id);e.recovery=Number.isFinite(e.recovery)?clamp(e.recovery,0,2.4):0;e.attackIndex=Number.isInteger(e.attackIndex)?Math.max(0,e.attackIndex):0;e.homeX=original.homeX;e.homeY=original.homeY;}
  s.player.hp=clamp(s.player.hp,0,stats(s).maxHp);return s;
 }catch{return null;}}

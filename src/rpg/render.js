@@ -62,7 +62,7 @@ export function draw(canvas,s,ui){
  // Ground decoration is below readable combat markers, labels and characters.
  worldAtmosphere(c,s,view,quiet);
  const goal=trackedObjective(s,ui.quest).target;
- if(ui.track&&goal){c.strokeStyle='#f2d28c66';c.setLineDash([3,13]);c.lineWidth=2;c.beginPath();c.moveTo(s.player.x,s.player.y);c.lineTo(goal.x,goal.y);c.stroke();c.setLineDash([]);oval(c,goal.x,goal.y,40+Math.sin(visualTime(s)*3)*3,20,'#efd18d22');edgeChevron(c,goal,view);}
+ if(ui.track&&goal){c.strokeStyle='#f2d28c66';c.setLineDash([3,13]);c.lineWidth=2;c.beginPath();c.moveTo(s.player.x,s.player.y);c.lineTo(goal.x,goal.y);c.stroke();c.setLineDash([]);oval(c,goal.x,goal.y,40+Math.sin(visualTime(s)*3)*3,20,'#efd18d22');}
  if(s.path.length){const p=s.path.at(-1);c.strokeStyle='#f4dba1';c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y,14,8,0,0,Math.PI*2);c.stroke();}
  for(const e of s.enemies.filter(e=>!e.dead&&e.mark))telegraph(c,e.mark);
  nodes(s).filter(visible).forEach(n=>node(c,n,s));
@@ -78,6 +78,7 @@ export function draw(canvas,s,ui){
  for(const n of folks.filter(visible)){label(c,n.name,n.x,n.y-69,'#f0e2bd',12);label(c,questMark(s,n.id),n.x,n.y-91,'#ffd879',22);}
  for(const e of s.enemies.filter(e=>!e.dead&&visible(e)&&(dist(e,s.player)<350||s.target===e.id))){const boss=FOES[e.type].kind==='boss',by=e.y-(boss?114:62);label(c,FOES[e.type].name,e.x,by,'#f0c9b0',11);c.fillStyle='#182431';c.fillRect(e.x-26,by+7,52,5);c.fillStyle='#d48368';c.fillRect(e.x-26,by+7,52*Math.max(0,e.hp)/FOES[e.type].hp,5);}
  label(c,'Ash',s.player.x,s.player.y-73,'#ffe6a4',13);
+ if(ui.track&&goal){c.save();c.translate(goal.x,goal.y-108-Math.sin(visualTime(s)*3)*4);c.rotate(Math.PI/4);c.fillStyle='#f3d48a';c.fillRect(-8,-8,16,16);c.restore();label(c,trackedObjective(s,ui.quest).title,goal.x,goal.y-128,'#ffe6a4',12);edgeChevron(c,goal,view);}
  c.restore();const shade=c.createRadialGradient(w*.5,h*.48,h*.25,w*.5,h*.5,w*.8);shade.addColorStop(0,'#07171600');shade.addColorStop(1,'#0b172b55');c.fillStyle=shade;c.fillRect(0,0,w,h);
  return view;
 }

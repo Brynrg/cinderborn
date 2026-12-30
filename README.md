@@ -12,17 +12,21 @@ npm run dev -- --host 127.0.0.1 --port 5178 --strictPort
 ```
 
 Open http://127.0.0.1:5178/ in a desktop browser. The default entry is the RPG.
-`trial.html` retains the hex tactical trial; `conclave.html` retains the original
-Conclave campaign. Each uses its own save namespace.
+The title screen offers New Game, Continue when a local save exists, and How to
+Play. The first journey tracks Rook and shows short prompts for moving, talking,
+targeting, steel and dodge; dismissing a prompt is remembered in the save.
+`trial.html` retains the hex tactical trial; `conclave.html` retains the
+original Conclave campaign. Each uses its own save namespace, and both modes
+link back to the RPG title screen.
 
 - **WASD / arrows:** move. **Click ground:** walk there. **Click enemy:** engage.
 - **Space / 1:** steel. **2:** Firebrand. **3:** Mend. **4:** Veilstep dodge.
 - **5:** Cinderwake after Chapter II. **6:** Nameward after Chapter III.
 - **E:** interact. **Q:** healing draught. **Tab:** cycle nearby targets.
 - **C / I:** character and inventory. **J:** journal. **M:** world map.
-- **Escape:** pause/close menu. **F:** fullscreen. Sound defaults off.
+- **H:** how to play. **Escape:** pause/close menu. **F:** fullscreen. Sound defaults off.
 
-Begin at Emberrest, speak to Rook, then explore. Iona and Sable provide useful
+Begin at Emberrest, follow the tracked quest to Rook, then take the eastern road. Iona and Sable provide useful
 side activities. Vesper offers her seal in exchange for rescuing two prisoners;
 refusing requires defeating the Seal Warden. Both paths lead to the Arbiter
 and the Conclave road. Continue east to Cinderreach, the Veiled Fen and the
@@ -70,9 +74,11 @@ defeated bosses, and optional quest items can be delivered on the first visit.
 ## Persistence and scope
 
 `cinderborn-rpg-v1` saves position, health, levels, XP, equipment, talents, quests,
-collectibles, enemies and cooldowns. It saves every second, after transactions
-and when leaving the page. Reload does not award completed quests twice. Invalid
-saves recover to a new journey; unavailable storage is visibly reported.
+collectibles, enemies, cooldowns and dismissed tutorial prompts. It saves every
+second, after transactions and when leaving the page. Reload does not award
+completed quests twice. Older saves without tutorial data keep their progress
+and skip the opening prompts if the journey has already begun. Invalid saves
+recover to a new journey; unavailable storage is visibly reported.
 
 This is a four-region solo campaign with MMORPG-inspired exploration, questing and
 progression. It has no live multiplayer, accounts or server dependency. Desktop

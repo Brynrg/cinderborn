@@ -1,6 +1,7 @@
 import {NPCS,NODES,enemyById,dist,stats,potionHeal} from './data.js';
 import {gainXP,giveItem,notice} from './state.js';
 import {regionData,nodes,regionalPeople} from './regions.js';
+import {blocked} from './world.js';
 import {campaignObjective,campaignTalk,campaignDialogue,campaignChoose} from './campaign-story.js';
 export function people(s){return regionalPeople(s).map(n=>s.zone==='march'&&s.quests[n.id]?{...n,x:n.id==='mara'?445:230,y:n.id==='mara'?1115:1080,title:'Safe at Emberrest'}:n);}
 export function nearby(s){return [...people(s),...nodes(s).filter(n=>!s.collected.includes(n.id)&&!(n.kind==='seal'&&s.quests.seal))].filter(n=>dist(n,s.player)<95).sort((a,b)=>dist(a,s.player)-dist(b,s.player))[0]||null;}
@@ -8,7 +9,7 @@ export function objective(s){
  const q=s.quests;
  if(s.zone!=='march'||q.complete)return campaignObjective(s);
  if(!q.metRook)return {title:'A borrowed name',text:'Walk to Rook at the Emberrest tents. Press E to speak, then accept his charge.',target:NPCS[0]};
- if(!q.oath&&!q.defiant)return {title:'The champion’s bargain',text:'Follow the eastern road to Vesper on the Ashen Causeway. Wolves hunt the path—Tab to target, Space to strike.',target:NPCS.find(n=>n.id==='vesper')};
+ if(!q.oath&&!q.defiant){const vesper=NPCS.find(n=>n.id==='vesper');return {title:'The champion’s bargain',text:dist(s.player,vesper)<220?'Speak to Vesper at the Ashen Causeway tent.':'Take the north bridge on the eastern road to Vesper. The south bridge leads to the Broken Quarry. Wolves hunt the path—Tab to target, Space to strike.',target:vesper};}
  if(q.oath&&!q.mara)return {title:'Keep your word',text:'Take the north path, defeat the jailer, then press E to free Mara.',target:enemyById(s,'north-jailer').dead?NPCS.find(n=>n.id==='mara'):enemyById(s,'north-jailer')};
  if(q.oath&&!q.brann)return {title:'The bridgewright',text:'Take the south quarry road, defeat the jailer, then press E to free Brann.',target:enemyById(s,'south-jailer').dead?NPCS.find(n=>n.id==='brann'):enemyById(s,'south-jailer')};
  if(!q.seal)return {title:'A seal taken by fire',text:enemyById(s,'seal-warden').dead?'Press E at the northern shrine to claim the trial seal.':'Follow the northern ruins and defeat the Seal Warden.',target:enemyById(s,'seal-warden').dead?NODES.find(n=>n.id==='shrine'):enemyById(s,'seal-warden')};
@@ -16,8 +17,17 @@ export function objective(s){
  if(!q.complete)return {title:'Beyond the causeway',text:'Walk east to the Conclave road and press E to finish the chapter.',target:NODES.find(n=>n.id==='exit')};
  return {title:'A name of your own',text:'Explore, improve your equipment, or take another road bounty from Rook.',target:NPCS[0]};
 }
+function standClear(s,n){
+ if(dist(s.player,n)>=46)return;
+ const base=dist(s.player,n)?Math.atan2(s.player.y-n.y,s.player.x-n.x):Math.PI;
+ for(const turn of [0,.7,-.7,1.4,-1.4,2.2,-2.2,Math.PI]){
+  const dest={x:n.x+Math.cos(base+turn)*48,y:n.y+Math.sin(base+turn)*48};
+  if(!blocked(dest.x,dest.y,14,s.zone)){Object.assign(s.player,{x:dest.x,y:dest.y});return;}
+ }
+}
 export function talk(s,id){
  const n=[...people(s),...nodes(s)].find(n=>n.id===id);if(!n||dist(n,s.player)>100){notice(s,'Move closer to interact.');return false;}
+ if(!n.kind)standClear(s,n);
  if(n.kind){
   if(n.kind==='rest'){
    if(s.combat>0){notice(s,'Lose your pursuers before resting.');return false;}

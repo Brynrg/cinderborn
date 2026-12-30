@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {game,ui,advance} from './fixtures/rpg.js';
+import {game,ui,advance,speak,mapWalk} from './fixtures/rpg.js';
 
 const url='http://localhost:4173/';
 
@@ -68,4 +68,18 @@ test('first minutes keep a next objective after talking to Rook',async({page},in
  await page.keyboard.down('ArrowUp');await advance(page,400);await page.keyboard.up('ArrowUp');
  await expect(page.locator('#quest-title')).not.toHaveText('');
  await page.screenshot({path:info.outputPath('opening-guidance.png')});
+});
+
+test('the first road fight pauses for a combat lesson before a strike lands',async({page})=>{
+ await page.goto(url);await ui(page,'new');await speak(page,'rook','begin');
+ await mapWalk(page,{x:700,y:840});
+ for(let i=0;i<80;i++){await advance(page,120);if((await game(page)).screen==='lesson')break;}
+ await expect(page.locator('#panel')).toContainText('THE ROAD BITES');
+ await expect(page.locator('#panel')).toContainText('Veilstep');
+ const before=await game(page);
+ expect(before.player.hp).toBe(before.player.maxHp);
+ expect(before.enemies.some(e=>e.mark)).toBe(false);
+ await ui(page,'lesson-done');
+ await expect(page.locator('#overlay')).toBeHidden();
+ expect((await game(page)).tutorial.seen).toContain('lesson');
 });

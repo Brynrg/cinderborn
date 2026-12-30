@@ -4,6 +4,7 @@ import {blocked} from '../../src/rpg/world.js';
 export const game=page=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
 export const advance=(page,ms)=>page.evaluate(ms=>window.advanceTime(ms),ms);
 export const ui=(page,id)=>page.locator(`[data-ui="${id}"]`).first().click();
+export async function dismissLesson(page){if((await game(page)).screen==='lesson')await ui(page,'lesson-done');}
 export async function mapWalk(page,to){
  const s=await game(page);if(s.screen!=='map')await ui(page,'map');
  const point=await page.locator('#world-map').evaluate((el,to)=>{const p=new DOMPoint(to.x,to.y).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};},to);
@@ -15,6 +16,7 @@ export async function fight(page,id){
  await page.locator('#world').click({position:{x,y}});
  s=await game(page);e=s.enemies.find(e=>e.id===id);if(e?.dead)return;assert.equal(s.target,id,`target ${id}`);
  for(let i=0;i<240;i++){
+  await dismissLesson(page);
   s=await game(page);e=s.enemies.find(e=>e.id===id);if(!e||e.dead)return;
   assert.notEqual(s.mode,'fallen',`fell fighting ${id}`);
   if(s.player.hp<s.player.maxHp*.65)await page.keyboard.press('Digit3');
@@ -35,6 +37,7 @@ export async function fight(page,id){
 export async function go(page,to,{combat=true}={}){
  await mapWalk(page,to);
  for(let i=0;i<200;i++){
+  await dismissLesson(page);
   const s=await game(page);assert.equal(s.mode,'playing');
   if(Math.hypot(s.player.x-to.x,s.player.y-to.y)<48)return;
   const e=s.enemies.filter(e=>!e.dead&&e.aggro&&Math.hypot(e.x-s.player.x,e.y-s.player.y)<220).sort((a,b)=>Math.hypot(a.x-s.player.x,a.y-s.player.y)-Math.hypot(b.x-s.player.x,b.y-s.player.y))[0];

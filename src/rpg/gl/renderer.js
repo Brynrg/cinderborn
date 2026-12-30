@@ -9,7 +9,7 @@ import {people} from '../story.js';
 import {trackedObjective,questMark} from '../guidance.js';
 import {nodes,regionData} from '../regions.js';
 import {observeWorld,actorView,setAnimationStatus} from '../actors.js';
-import {M,toX,toZ,fromX,fromZ,groundHeight,placeCamera,projectWorld,unprojectScreen,cameraFor} from './coords.js';
+import {M,toX,toZ,fromX,fromZ,groundHeight,placeCamera,projectWorld,unprojectScreen,cameraFor,setViewZone} from './coords.js';
 import {loadModels,spawn,findClip,bone,modelStatus} from './assets.js';
 
 const reduced=()=>typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -96,14 +96,15 @@ function groundMap(){
  const c=document.createElement('canvas');c.width=c.height=256;
  const ctx=c.getContext('2d'),img=ctx.createImageData(256,256);
  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
-  const n=hash(x*12.1+y*7.7),m=hash(x*.37+y*.51);
-  const v=142+n*24+m*14,i=(y*256+x)*4;
-  img.data[i]=v;img.data[i+1]=v*.95;img.data[i+2]=v*.86;img.data[i+3]=255;
+  const n=hash(x*12.1+y*7.7),m=hash(x*.37+y*.51),p=hash(x*1.7+y*2.3);
+  const ash=p>.82?18:p<.12?-16:0;
+  const v=128+n*28+m*18+ash,i=(y*256+x)*4;
+  img.data[i]=v+6;img.data[i+1]=v*.9;img.data[i+2]=v*.74;img.data[i+3]=255;
  }
  ctx.putImageData(img,0,0);
  groundTex=new THREE.CanvasTexture(c);
  groundTex.wrapS=groundTex.wrapT=THREE.RepeatWrapping;
- groundTex.repeat.set(46,30);
+ groundTex.repeat.set(28,18);
  groundTex.colorSpace=THREE.SRGBColorSpace;
  return groundTex;
 }
@@ -129,7 +130,7 @@ function buildTerrain(zone){
  }
  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
  geo.computeVertexNormals();
- const mat=new THREE.MeshStandardMaterial({vertexColors:true,map:groundMap(),roughness:.92,metalness:.04});
+ const mat=new THREE.MeshStandardMaterial({vertexColors:true,map:groundMap(),roughness:.94,metalness:.03,flatShading:true});
  const mesh=new THREE.Mesh(geo,mat);
  mesh.position.set(cx,0,cz);mesh.receiveShadow=true;mesh.name='terrain';
  return mesh;
@@ -170,9 +171,22 @@ function dress(zone){
   if(kind==='rock'||kind==='slag'){file=i%2?'nature/Rock_4.glb':'nature/Rock_Moss_2.glb';height=1.1+(o.shade||0);}
   if(kind==='pillar'){file='props/Column.glb';height=3.4;}
   if(kind==='willow'){file=trees[i%trees.length];height=4.6;}
-  const tint=kind==='rock'||kind==='slag'?(zone==='forge'?0xd2b4a4:0xd0ccc4):kind==='pillar'?0xe0d8cc:zone==='forge'?0xc8b09a:zone==='fen'?0xb7d0c4:0xc5d4b4;
+  const tint=kind==='rock'||kind==='slag'?(zone==='forge'?0xe0c4b4:0xe4e0d8):kind==='pillar'?0xe8e0d4:undefined;
   const obj=place(file,o.x,o.y,zone,{height,rot:o.shade*6.2,tint});
-  if(obj){obj.traverse(m=>{if(m.isMesh)m.castShadow=false;});g.add(obj);}
+  if(obj){
+   obj.traverse(m=>{
+    if(!m.isMesh)return;
+    m.castShadow=false;
+    if(kind==='rock'||kind==='slag'||kind==='pillar')return;
+    const mats=Array.isArray(m.material)?m.material:[m.material];
+    for(const mat of mats){
+     if(!mat?.color||mat.color.g<=mat.color.r)continue;
+     mat.emissive=new THREE.Color(zone==='fen'?0x1a3330:0x24351c);
+     mat.emissiveIntensity=.34;
+    }
+   });
+   g.add(obj);
+  }
  });
  const houses=['village/House_1.glb','village/House_2.glb','village/House_3.glb','village/Inn.glb','village/Blacksmith.glb','village/Stable.glb','village/House_4.glb','village/Bell_Tower.glb'];
  buildings.forEach((b,i)=>{
@@ -300,15 +314,15 @@ const FOE={
  watcher:{file:'chars/animatedwomen__Female_Alternative.glb',height:1.7,tint:0xc8c0b4,prop:'props/Bow_Wooden.glb'},
  marksman:{file:'chars/animatedwomen__Female_Alternative.glb',height:1.72,tint:0xd0b0a0,prop:'props/Bow_Wooden.glb'},
  warden:{file:'chars/Knight.glb',height:2.05,tint:0xe0c888,prop:'props/Helmet1.glb'},
- commander:{file:'chars/Knight.glb',height:2.55,tint:0xe8eef2,prop:'props/Sword_big.glb',crown:true},
+ commander:{file:'chars/Knight.glb',height:3.15,tint:0xffffff,prop:'props/Sword_big.glb',crown:true,helmet:true,cloak:0x3a1410,armor:0x3a342e},
  enforcer:{file:'chars/animatedmen__Male_LongSleeve.glb',height:1.84,tint:0xb8a898,prop:'props/Helmet1.glb'},
  shade:{file:'chars/animatedmonster__Skeleton.glb',height:1.9,tint:0xc0b0f0,opacity:.78,emissive:0x403060},
  wisp:{file:'chars/animatedmonster__Bat.glb',height:1.15,tint:0xb0f0e0,emissive:0x40a090},
  champion:{file:'chars/Knight.glb',height:2.1,tint:0xd0d4dc,prop:'props/Sword.glb'},
- bailiff:{file:'chars/Knight.glb',height:2.45,tint:0xe0b060,prop:'props/Sword_big.glb',crown:true},
+ bailiff:{file:'chars/Knight.glb',height:2.95,tint:0xffffff,prop:'props/Sword_big.glb',crown:true,helmet:true,cloak:0x4a2810,armor:0x5a4630},
  captain:{file:'chars/animatedmen__Male_Suit.glb',height:2.15,tint:0xd09088,prop:'props/Sword.glb'},
  archivist:{file:'chars/animatedmonster__Skeleton.glb',height:2.5,tint:0xb0d0dc,prop:'props/Book.glb',opacity:.9},
- judge:{file:'chars/Knight.glb',height:2.85,tint:0xf0e0b0,prop:'props/Sword_big.glb',crown:true}
+ judge:{file:'chars/Knight.glb',height:3.35,tint:0xffffff,prop:'props/Sword_big.glb',crown:true,helmet:true,cloak:0x2a2418,armor:0x4a4030}
 };
 
 function attachTo(parent,item){
@@ -327,17 +341,46 @@ function attachProp(root,file,height){
  else{item.position.set(.28,root.userData.height*.55,.12);root.add(item);}
 }
 function attachCrown(root){
- const crown=spawn('props/Crown.glb',{height:.28,tint:0xffe0a0,emissive:0x806020});
+ const crown=spawn('props/Crown.glb',{height:.34,tint:0xffe0a0,emissive:0x806020});
  if(!crown)return;
- const head=bone(root,n=>/head/i.test(n));
- if(head){crown.position.set(0,.18,0);attachTo(head,crown);}
- else{crown.position.set(0,root.userData.height*.92,0);root.add(crown);}
+ const head=bone(root,n=>n==='Head')||bone(root,n=>/head/i.test(n));
+ if(head){crown.position.set(0,.34,0);attachTo(head,crown);}
+ else{crown.position.set(0,root.userData.height*.98,0);root.add(crown);}
+}
+function attachHelmet(root){
+ const helm=spawn('props/Helmet1.glb',{height:.62,tint:0x6e675c});
+ if(!helm)return;
+ const head=bone(root,n=>n==='Head')||bone(root,n=>/head/i.test(n));
+ if(head){helm.position.set(0,.06,.02);attachTo(head,helm);}
+ else{helm.position.set(0,root.userData.height*.86,0);root.add(helm);}
+}
+function attachCloak(root,color){
+ const cloak=new THREE.Mesh(new THREE.ConeGeometry(.78,1.7,8,1,true),new THREE.MeshStandardMaterial({color,roughness:.9,metalness:.02,side:THREE.DoubleSide,emissive:color,emissiveIntensity:.12}));
+ cloak.castShadow=true;
+ cloak.rotation.x=.28;
+ const unit=1/Math.max(root.scale.x,.0001);
+ cloak.scale.setScalar(unit);
+ cloak.position.set(0,root.userData.height*.48*unit,-.34*unit);
+ root.add(cloak);
+}
+function paintArmor(root,hex){
+ root.traverse(obj=>{
+  if(!obj.isMesh||!obj.material)return;
+  const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+  for(const mat of mats){
+   if(mat?.name==='Armor'&&mat.color)mat.color.set(hex);
+   if(mat?.name==='Skin'&&mat.color)mat.color.set(0x5c4636);
+  }
+ });
 }
 
 function makeActor(key,spec){
  const root=spawn(spec.file,{height:spec.height,tint:spec.tint,opacity:spec.opacity??1,emissive:spec.emissive,skinned:true});
  if(!root)return null;
- if(spec.prop)attachProp(root,spec.prop,spec.prop.includes('Bow')?.7:spec.prop.includes('Helmet')?.28:spec.prop.includes('Book')?.22:.85);
+ if(spec.armor)paintArmor(root,spec.armor);
+ if(spec.prop)attachProp(root,spec.prop,spec.prop.includes('Bow')?.7:spec.prop.includes('Helmet')?.28:spec.prop.includes('Book')?.22:spec.prop.includes('big')?1.35:.85);
+ if(spec.helmet)attachHelmet(root);
+ if(spec.cloak)attachCloak(root,spec.cloak);
  if(spec.crown)attachCrown(root);
  const mixer=new THREE.AnimationMixer(root);
  const clips=root.userData.clips||[];
@@ -369,7 +412,7 @@ function animateActor(rec,view,u,{hero=false,windup=0,time,quiet}){
  else if(view.moving||u.moving)play(rec,'run',beast?['Gallop','Run','Flying','Walk']:['Run','Walk'],{fade:.15});
  else play(rec,'idle',beast?['Idle','Flying']:['Idle','Standing'],{fade:.2});
  rec.mixer.update(quiet&&rec.action==='idle'?0:1/60);
- if(time-view.hitAt<.16)rec.root.traverse(o=>{if(o.isMesh&&o.material?.emissive){o.material.emissive.set(0xffb070);o.material.emissiveIntensity=.42;}});
+ if(time-view.hitAt<.16)rec.root.traverse(o=>{if(o.isMesh&&o.material?.emissive){o.material.emissive.set(0xff8a48);o.material.emissiveIntensity=.2;}});
  else rec.root.traverse(o=>{if(o.isMesh&&o.material?.emissive&&!rec.spec.emissive)o.material.emissiveIntensity=0;});
 }
 
@@ -481,9 +524,10 @@ function setFade(obj,hide){
 }
 function fadeOccluders(s){
  const origin=state.camera.position;
- const targets=[new THREE.Vector3(toX(s.player.x),1.25,toZ(s.player.y))];
+ const river=regionData(s.zone).river;
+ const targets=[new THREE.Vector3(toX(s.player.x),groundHeight(s.player.x,s.player.y,s.zone,river)+1.25,toZ(s.player.y))];
  const foe=s.enemies.find(e=>e.id===s.target&&!e.dead);
- if(foe)targets.push(new THREE.Vector3(toX(foe.x),FOES[foe.type]?.kind==='boss'?1.9:1.15,toZ(foe.y)));
+ if(foe)targets.push(new THREE.Vector3(toX(foe.x),groundHeight(foe.x,foe.y,s.zone,river)+(FOES[foe.type]?.kind==='boss'?2.2:1.15),toZ(foe.y)));
  const candidates=[];
  for(const obj of state.props.children){
   const box=obj.userData.box;
@@ -561,6 +605,7 @@ export function drawGL(canvas,s,ui){
   setAnimationStatus({action:view?.moving?'walk':'idle',frame:reduced()?0:Math.floor(s.time*10)%6,reducedMotion:reduced(),renderer:'webgl'});
   return cameraFor(s.player,w,h);
  }
+ setViewZone(s.zone);
  if(g.zone!==s.zone)rebuild(s.zone);
  const modal=!!(ui?.screen||s.dialogue||s.mode==='fallen');
  const modalKey=`${s.zone}:${s.dialogue||''}:${ui?.screen||''}:${Math.round(s.player.x)}:${Math.round(s.player.y)}:${Math.round(w)}x${Math.round(h)}`;
@@ -594,10 +639,12 @@ export function drawGL(canvas,s,ui){
 
 export function screenToWorldGL(canvas,clientX,clientY,player){
  const rect=canvas.getBoundingClientRect();
+ if(state?.zone)setViewZone(state.zone);
  return unprojectScreen(player,clientX-rect.left,clientY-rect.top,rect.width,rect.height);
 }
 export function worldToScreenGL(canvas,player,x,y){
  const rect=canvas.getBoundingClientRect();
+ if(state?.zone)setViewZone(state.zone);
  return projectWorld(player,x,y,rect.width,rect.height,.4);
 }
 export const glStatus=()=>({...modelStatus(),renderer:state?'webgl':'none',quality:state?.quality||getQuality()});

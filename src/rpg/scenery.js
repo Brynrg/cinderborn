@@ -2,7 +2,13 @@ import {WORLD} from './data.js';
 import {regionData} from './regions.js';
 import {nearRoad,water} from './world.js';
 import {artImage,artStatus,groundReady,sheet,prop} from './art.js';
-const cache=new Map();let textured=false;
+const cache=new Map();let textured=false;const fogCache=new Map();
+function fogStamp(zone){
+ if(fogCache.has(zone))return fogCache.get(zone);
+ const cv=document.createElement('canvas');cv.width=480;cv.height=360;const ctx=cv.getContext('2d');
+ const g=ctx.createRadialGradient(240,180,20,240,180,240);g.addColorStop(0,zone==='fen'?'#9ec8c418':zone==='forge'?'#c4784020':'#d8c8a014');g.addColorStop(1,'transparent');
+ ctx.fillStyle=g;ctx.fillRect(0,0,480,360);fogCache.set(zone,cv);return cv;
+}
 const oval=(c,x,y,rx,ry,color)=>{c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();};
 function pixelTile(img,size=96){
  const tile=document.createElement('canvas');tile.width=tile.height=size;const tc=tile.getContext('2d');
@@ -40,6 +46,7 @@ function terrainLayer(zone){
  }
  if(zone==='march'){
   c.fillStyle='#14282c';c.fillRect(1050,0,160,1700);c.fillStyle='#1f4548';c.fillRect(1070,0,120,1700);
+  const river=artImage('water');if(river){c.save();c.beginPath();c.rect(1070,0,120,1700);c.clip();c.filter='saturate(.4) brightness(.55) hue-rotate(8deg)';c.fillStyle=c.createPattern(river,'repeat');c.fillRect(1070,0,120,1700);c.restore();}
   for(let y=0;y<1700;y+=19){c.strokeStyle=y%2?'#6a9a8a40':'#8ab8a428';c.lineWidth=2;c.beginPath();c.moveTo(1080,y);c.quadraticCurveTo(1125,y+8,1180,y+1);c.stroke();}
   for(const [y,h] of [[725,170],[1260,120]]){c.fillStyle='#2a261e';c.fillRect(1045,y-9,170,h+18);c.fillStyle='#6a5a42';c.fillRect(1050,y,160,h);for(let x=1056;x<1210;x+=18){c.fillStyle='#3e382c';c.fillRect(x,y,3,h);}c.fillStyle='#8a7858';c.fillRect(1040,y-10,180,9);c.fillRect(1040,y+h,180,9);}
   const bridge=artImage('bridge');if(bridge){c.save();c.imageSmoothingEnabled=false;c.filter='saturate(.45) brightness(.72) sepia(.2)';for(const [y,h] of [[725,170],[1260,120]])c.drawImage(bridge,0,0,192,64,1038,y-12,184,h+24);c.restore();}
@@ -106,16 +113,14 @@ export function worldAtmosphere(c,s,view,reduced){
  const t=reduced?0:s.time,zone=s.zone;
  if(zone==='march'){
   c.save();c.beginPath();c.rect(1070,0,120,725);c.rect(1070,895,120,365);c.rect(1070,1380,120,320);c.clip();
-  const img=artImage('water');if(img){c.save();c.filter='saturate(.4) brightness(.55) hue-rotate(8deg)';c.fillStyle=c.createPattern(img,'repeat');c.fillRect(1070,0,120,1700);c.restore();}
   for(let i=0;i<42;i++){const y=(i*47+t*12)%1700;c.strokeStyle='#8ab8a440';c.lineWidth=2;c.beginPath();c.moveTo(1080+Math.sin(i)*15,y);c.quadraticCurveTo(1120,y+6,1180+Math.sin(i+1)*9,y);c.stroke();}c.restore();
  }
  if(zone==='forge'){for(const [x,y] of [[1060,220],[1730,230],[1770,1400]]){sheet(c,'fire',x,y,{cell:128,col:Math.floor(t*10)%7,foot:99,scale:.65});}}
- const fogCount=zone==='fen'?7:5;
+ const fogCount=zone==='fen'?5:4;
  for(let i=0;i<fogCount;i++){
   const x=(i*430+t*(zone==='fen'?11:6))%3000-200,y=220+i*210+(Math.sin(t*.4+i)*30);
   if(Math.abs(x-view.cx)>view.w/view.scale/2+280||Math.abs(y-view.cy)>view.h/view.scale/2+220)continue;
-  const g=c.createRadialGradient(x,y,20,x,y,240);g.addColorStop(0,zone==='fen'?'#9ec8c418':zone==='forge'?'#c4784020':'#d8c8a014');g.addColorStop(1,'transparent');
-  c.fillStyle=g;c.fillRect(x-240,y-180,480,360);
+  c.drawImage(fogStamp(zone),x-240,y-180,480,360);
  }
  const count=zone==='fen'?48:zone==='forge'?64:56;
  for(let i=0;i<count;i++){

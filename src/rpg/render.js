@@ -4,14 +4,13 @@ import {people} from './story.js';
 import {trackedObjective,questMark} from './guidance.js';
 import {nodes,regionData} from './regions.js';
 import {sheet} from './art.js';
-import {drawObject} from './objects.js';
+import {drawObject,glow} from './objects.js';
 import {terrain,drawScenery,drawBuilding,worldAtmosphere} from './scenery.js';
 import {observeWorld,drawActor,drawNpc,visibleDeath} from './actors.js';
 import {observeVfx,shakeOffset,drawParticles,applyLighting,atmosphereWash} from './vfx.js';
 const reduced=()=>typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 const visualTime=s=>reduced()?0:s.time;
 const oval=(c,x,y,rx,ry,color)=>{c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();};
-function glow(c,x,y,r,color){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);}
 function label(c,text,x,y,color='#eee5c7',size=12){if(!text)return;c.font=`600 ${size}px system-ui`;c.textAlign='center';const w=c.measureText(text).width;c.fillStyle='#101820d9';c.fillRect(x-w/2-5,y-size,w+10,size+5);c.lineWidth=3;c.strokeStyle='#15212e';c.strokeText(text,x,y);c.fillStyle=color;c.fillText(text,x,y);}
 function stackLabels(items){
  const placed=[];

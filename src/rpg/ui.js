@@ -11,6 +11,7 @@ import {CHRONICLE,support} from './campaign-story.js';
 import {npcArt} from './art.js';
 import {icon} from './icons.js';
 const portrait=id=>{const key=npcArt(id);return `<span class="sprite-portrait" aria-hidden="true"><img src="./art/tiny-swords/${key}.png" class="${key.startsWith('archer')?'archer-sheet':''}" alt=""></span>`;};
+let lastSide='';
 export const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(id,label,cls='',disabled=false)=>`<button data-ui="${id}" class="${cls}" ${disabled?'disabled':''}>${label}</button>`;
@@ -40,7 +41,8 @@ export function paintUI(s,ui,hasSave){
  $('point-dot').hidden=!s.points;$('class-name').textContent=s.campaign.finale?'Cinder · a name of your own':regionData(s.zone).chapter;
  $('region').textContent=region(p,s.zone);document.querySelector('.location>span').textContent=regionData(s.zone).chapter;$('quest-title').textContent=goal.title;$('quest-text').textContent=goal.text;
  $('track').classList.toggle('tracking',ui.track);$('track').innerHTML=`${ui.track?'Tracking':'Track on ground'} <span>${Math.round(dist(p,goal.target)/10)}m ◇</span>`;
- const side=[s.quests.herbs&&!s.quests.herbsDone?`Silverleaf · ${s.collected.filter(k=>k.startsWith('herb')).length}/3`:null,s.quests.bounty?`Road bounty · ${s.quests.bountyKills}/3`:null].filter(Boolean);$('side-quests').innerHTML=(ui.quest&&ui.quest!=='story'?button('track-quest:story','◇ Main story','side-track'):'')+(s.quests.herbs&&!s.quests.herbsDone?button('track-quest:herbs',`◇ Silverleaf · ${s.collected.filter(k=>k.startsWith('herb')).length}/3`,'side-track'):'')+(s.quests.bounty?button('track-quest:bounty',s.quests.bountyKills>=3?'? Collect road bounty':`◇ Road bounty · ${s.quests.bountyKills}/3`,'side-track'):'');
+ const sideHtml=(ui.quest&&ui.quest!=='story'?button('track-quest:story','◇ Main story','side-track'):'')+(s.quests.herbs&&!s.quests.herbsDone?button('track-quest:herbs',`◇ Silverleaf · ${s.collected.filter(k=>k.startsWith('herb')).length}/3`,'side-track'):'')+(s.quests.bounty?button('track-quest:bounty',s.quests.bountyKills>=3?'? Collect road bounty':`◇ Road bounty · ${s.quests.bountyKills}/3`,'side-track'):'');
+ if(sideHtml!==lastSide){$('side-quests').innerHTML=sideHtml;lastSide=sideHtml;}
  const fallen=s.mode==='fallen';
  $('target').hidden=fallen||!t||t.dead;if(t&&!t.dead){const max=t.maxHp||foeHp(t.id,t.type);$('target').innerHTML=`<small>${FOES[t.type].kind==='boss'||isElite(t)?'ELITE':'TARGET'} · ${Math.round(dist(p,t)/10)}m</small><b>${FOES[t.type].name}</b><div class="target-track"><i style="width:${Math.max(0,t.hp)/max*100}%"></i></div><span>${Math.ceil(t.hp)} / ${max}</span>`;}
  const cue=!fallen&&!ui.screen&&!s.dialogue?combatReadout(s,threat(s)):null;$('combat-cue').hidden=!cue;if(cue){$('combat-cue').className='glass '+cue.tone;$('combat-cue').innerHTML=`<b>${esc(cue.title)}</b><span>${esc(cue.text)}</span><i style="width:${Math.min(100,cue.progress*100)}%"></i>`;}

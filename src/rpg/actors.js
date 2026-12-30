@@ -1,5 +1,6 @@
 import {FOES,dist} from './data.js';
 import {sheet,npcArt,heroArt} from './art.js';
+import {glow} from './objects.js';
 import {observeActor,actorPose} from './animation.js';
 let source,actors=new Map(),heroView={},lastCooldowns={},spellSerial=0;
 export const animationStatus=()=>({...heroView});
@@ -11,7 +12,6 @@ export function observeWorld(s){
  for(const e of s.enemies){const key=s.zone+e.id;actors.set(key,observeActor(actors.get(key),{...e,face:e.aggro?Math.atan2(s.player.y-e.y,s.player.x-e.x):0},s.time));}
 }
 function ellipse(c,x,y,rx,ry,color){c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();}
-function glow(c,x,y,r,color){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);}
 function wolf(c,e,v,t,pose='idle'){
  const k=['hound','ashhound','stalker'].includes(e.type)?1.52:1.22,step=v.moving||pose==='walk'?Math.sin(t*18)*8:Math.sin(t*3)*1.4,face=Math.cos(v.face)<0?-1:1;
  const crouch=pose==='windup'?10:pose==='attack'?-6:pose==='hit'?4:0,lunge=pose==='attack'?14:pose==='dodge'?-6:0;

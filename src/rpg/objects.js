@@ -1,6 +1,11 @@
 import {sheet,prop} from './art.js';
 const ellipse=(c,x,y,rx,ry,color)=>{c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();};
-export function glow(c,x,y,r,color){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);}
+const glows=new Map();
+export function glow(c,x,y,r,color){
+ let stamp=glows.get(color);
+ if(!stamp){stamp=document.createElement('canvas');stamp.width=stamp.height=128;const ctx=stamp.getContext('2d');const g=ctx.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,color);g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.fillRect(0,0,128,128);glows.set(color,stamp);}
+ c.drawImage(stamp,x-r,y-r,r*2,r*2);
+}
 function crystal(c,x,y,color){c.fillStyle=color;c.beginPath();c.moveTo(x,y-33);c.lineTo(x+10,y-18);c.lineTo(x,y+2);c.lineTo(x-10,y-18);c.closePath();c.fill();c.fillStyle='#ffffff55';c.beginPath();c.moveTo(x,y-33);c.lineTo(x,y+2);c.lineTo(x-10,y-18);c.fill();}
 function crate(c,x,y){c.fillStyle='#29323c';c.fillRect(x-25,y-27,50,35);c.fillStyle='#8e6346';c.fillRect(x-22,y-24,44,29);c.fillStyle='#c19461';c.fillRect(x-22,y-24,44,6);c.fillStyle='#b08052';c.fillRect(x-20,y-17,5,20);c.fillRect(x+15,y-17,5,20);c.strokeStyle='#634a3e';c.lineWidth=2;for(let i=0;i<3;i++){c.beginPath();c.moveTo(x-14+i*10,y-17);c.lineTo(x-14+i*10,y+3);c.stroke();}c.fillStyle='#dbb982';c.fillRect(x-3,y-15,6,8);}
 export function drawObject(c,n,s,time){

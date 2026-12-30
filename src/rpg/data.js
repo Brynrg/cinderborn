@@ -59,14 +59,14 @@ export const ITEMS={
 };
 export const SKILLS=[
  {id:'slash',key:'1',name:'Steel',icon:'⚔',cost:0,cd:.6,detail:'Strike a nearby enemy. Hold Space to keep attacking.'},
- {id:'fire',key:'2',name:'Firebrand',icon:'✦',cost:18,cd:3,detail:'A ranged burst of forbidden flame. Raises suspicion.'},
+ {id:'fire',key:'2',name:'Firebrand',icon:'✦',cost:18,cd:3,detail:'A ranged burst. Suspicion makes later casts hit harder. At 60, strikes against you hit harder.'},
  {id:'mend',key:'3',name:'Mend',icon:'✚',cost:25,cd:10,detail:'Restore health with Embercraft.'},
  {id:'dash',key:'4',name:'Veilstep',icon:'➜',cost:12,cd:1.8,detail:'Dash in your movement direction. Evade attacks during the dash.'},
  {id:'nova',key:'5',name:'Cinderwake',icon:'✹',cost:32,cd:9,unlock:'forgeChoice',detail:'A ring of fire strikes nearby enemies. Unlocked in Chapter II.'},
  {id:'aegis',key:'6',name:'Nameward',icon:'◇',cost:28,cd:15,unlock:'archiveChoice',detail:'Halve incoming damage for 5 seconds. Unlocked in Chapter III.'},
 ];
 export const TALENT_CAP=7;
-export const TALENTS={steel:{name:'Tempered steel',detail:'+2 sword damage per rank.'},flame:{name:'Living flame',detail:'+5 Firebrand damage per rank.'},resolve:{name:'Unbroken',detail:'+15 maximum health per rank.'}};
+export const TALENTS={steel:{name:'Tempered steel',detail:'+2 sword damage per rank. Firebrand raises 1 less suspicion.'},flame:{name:'Living flame',detail:'+5 Firebrand damage per rank. Each cast raises 2 more suspicion.'},resolve:{name:'Unbroken',detail:'+15 maximum health per rank. Suspicion fades faster.'}};
 export const LORE=[
  ['The Cinder','You are Ash, an exile wearing a dead noble’s signet. The Conclave accepts bloodlines, not refugees. Your forbidden fire could expose the lie—or keep your people alive.'],
  ['House Vorthos','Kargan Ironheart. “Iron wills temper the soul.” Their champions prize strength and conquest.'],
@@ -81,6 +81,11 @@ export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const levelCost=level=>35+level*20;
 export const enemyById=(s,id)=>s.enemies.find(e=>e.id===id);
 export function stats(s){return {maxHp:100+(s.player.level-1)*12+s.talents.resolve*15+(ITEMS[s.gear.armor]?.hp||0),atk:10+(s.player.level-1)*2+s.talents.steel*2+(ITEMS[s.gear.weapon]?.atk||0),fire:26+(s.player.level-1)*3+s.talents.flame*5+(ITEMS[s.gear.weapon]?.fire||0)+(ITEMS[s.gear.armor]?.fire||0)};}
+export const exposed=s=>s.heat>=60;
+export function fireHeat(s,base=18){return Math.max(8,base+(s.talents.flame||0)*2-(s.talents.steel||0));}
+export function firePower(s,scale=1){return stats(s).fire*scale*(1+Math.min(100,s.heat||0)/250);}
+export function heatDecay(s){return (s.combat?4:3)+(s.talents.resolve||0)*.4;}
+export function roadWarned(s){return !!s.quests?.defiant&&!(s.quests.mara&&s.quests.brann);}
 
 export const skillCost=(s,id)=>id==='dash'&&s.quests.mara?8:SKILLS.find(k=>k.id===id)?.cost||0;
 export const skillCooldown=(s,id)=>id==='dash'&&s.quests.mara?1.6:SKILLS.find(k=>k.id===id)?.cd||0;

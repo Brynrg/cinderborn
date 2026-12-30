@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,save,load,validSave,SAVE_KEY,gainXP,equip,talent,giveItem,revive} from './state.js';
-import {NPCS,NODES,stats,enemyById,FOES,skillCooldown} from './data.js';
+import {NPCS,NODES,stats,enemyById,FOES,skillCooldown,fireHeat} from './data.js';
+import {travel} from './state.js';
 import {pathTo,blocked,move} from './world.js';
 import {tick,cast,navigate} from './engine.js';
 import {talk,choose,objective,people} from './story.js';
@@ -34,6 +35,9 @@ test('a foe standing on Ash or on Vesper is pushed clear',()=>{const s=createGam
 test('walking into the river slides along the bank and stays on dry ground',()=>{const s=createGame();Object.assign(s.player,{x:1052,y:500});step(s,.35,{right:true,down:true});assert.equal(blocked(s.player.x,s.player.y),false);assert.ok(s.player.y>500);assert.ok(s.player.x<1070);});
 test('an older full-health wolf save gains the new wolf health',()=>{const s=createGame(),mem=storage();s.encounterVersion=3;for(const e of s.enemies)if(e.type==='wolf')e.hp=30;enemyById(s,'wolf-b').hp=15;assert.ok(save(mem,s));const loaded=load(mem);assert.equal(loaded.encounterVersion,4);assert.equal(enemyById(loaded,'wolf-a').hp,48);assert.equal(enemyById(loaded,'wolf-b').hp,24);});
 test('suspicion fades while fighting if Ash stops casting fire',()=>{const s=createGame();Object.assign(s.player,{x:700,y:820});s.target='wolf-a';assert.ok(cast(s,'fire'));assert.ok(cast(s,'fire')===false);const heat=s.heat;step(s,2);assert.ok(s.combat>0);assert.ok(s.heat<heat);assert.ok(s.heat<60);});
+test('suspicion makes later Firebrand hits harder and exposed strikes hurt more',()=>{const s=createGame(),e=enemyById(s,'wolf-a');Object.assign(s.player,{x:e.x-40,y:e.y});s.target=e.id;e.hp=200;const before=e.hp;assert.ok(cast(s,'fire'));assert.equal(before-e.hp,stats(s).fire);s.cooldowns.fire=0;s.player.energy=80;s.heat=50;const mid=e.hp;assert.ok(cast(s,'fire'));assert.ok(mid-e.hp>stats(s).fire);s.heat=64;e.aggro=true;e.mark={x:s.player.x,y:s.player.y,r:40};e.windup=.01;const hp=s.player.hp;tick(s,.05);assert.equal(hp-s.player.hp,Math.round(FOES.wolf.atk*1.15));});
+test('talents change how fast suspicion rises and fades',()=>{const quiet=createGame(),hot=createGame();quiet.talents.steel=3;hot.talents.flame=2;assert.equal(fireHeat(quiet),15);assert.equal(fireHeat(hot),22);const steady=createGame(),hardy=createGame();steady.combat=hardy.combat=1;steady.heat=hardy.heat=40;hardy.talents.resolve=2;tick(steady,.05);tick(hardy,.05);assert.ok(hardy.heat<steady.heat);});
+test('leaving the March prisoners makes Cinderreach guards notice sooner',()=>{const calm=createGame(),warned=createGame();for(const s of [calm,warned]){s.quests.complete=true;s.quests.seal=true;s.quests.metRook=true;assert.ok(travel(s,'forge'));}warned.quests.defiant=true;const guard=s=>enemyById(s,'forge-watch-a');for(const s of [calm,warned]){const e=guard(s);Object.assign(s.player,{x:e.x-240,y:e.y});tick(s,.05);}assert.equal(guard(calm).aggro,false);assert.equal(guard(warned).aggro,true);assert.match(objective(warned).text,/guards notice you sooner/);});
 test('Veilstep recovers in time for the next marked strike',()=>{const s=createGame();assert.equal(skillCooldown(s,'dash'),1.8);assert.ok(cast(s,'dash'));assert.equal(s.cooldowns.dash,1.8);step(s,1.85);assert.equal(s.cooldowns.dash,0);assert.ok(cast(s,'dash'));});
 test('a leashed wolf keeps its wounds, and a dodged bite opens a strike window',()=>{const s=createGame(),e=enemyById(s,'wolf-a');Object.assign(s.player,{x:720,y:820});e.aggro=true;e.hp=12;e.wait=0;step(s,.05);assert.ok(e.mark);s.player.x+=90;step(s,.8);assert.equal(s.player.hp,100);assert.ok(e.recovery>0);assert.ok(s.effects.some(f=>f.text==='Evaded'));Object.assign(s.player,{x:360,y:960});step(s,.2);assert.equal(e.aggro,false);assert.ok(e.hp<FOES.wolf.hp);assert.ok(e.hp>=12);});
 

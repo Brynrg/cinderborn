@@ -65,6 +65,7 @@ function updateEnemy(s,e,dt){
  const range=def.range;
  if(dist(e,p)>Math.max(range*.8,74))toward(e,p,def.speed*(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?1.3:1),dt,s.zone);
  else if(dist(e,p)<70){const d=dist(e,p)||1;move(e,(e.x-p.x)/d*110*dt,(e.y-p.y)/d*110*dt,14,s.zone);}
+ for(const other of s.enemies){if(other===e||other.dead)continue;const gap=dist(e,other);if(gap>0&&gap<58){const d=gap;move(e,(e.x-other.x)/d*90*dt,(e.y-other.y)/d*90*dt,14,s.zone);}}
  if(dist(e,p)<=(isCampaignBoss(e)?440:range)&&!e.wait){
   const boss=isBoss(e);e.mark=boss?attackPlan(e,p,s.campaign.echoActive,s.campaign.echoes):{x:p.x,y:p.y,r:48};e.windup=boss?e.mark.duration:.65;e.attackIndex=(e.attackIndex||0)+1;
  }

@@ -16,7 +16,17 @@ export function terrainFor(zone='march'){
 }
 export const SCENERY=terrainFor().scenery;
 export function blocked(x,y,r=14,zone='march'){return x<r+20||y<r+20||x>WORLD.width-r-20||y>WORLD.height-r-20||water(x,y,r,zone)||terrainFor(zone).scenery.some(o=>Math.hypot(o.x-x,o.y-y)<o.r+r)||regionData(zone).buildings.some(b=>x+r>b.x&&x-r<b.x+b.w&&y+r>b.y&&y-r<b.y+b.h);}
-export function move(entity,dx,dy,r=14,zone='march'){if(!blocked(entity.x+dx,entity.y,r,zone))entity.x+=dx;if(!blocked(entity.x,entity.y+dy,r,zone))entity.y+=dy;}
+export function move(entity,dx,dy,r=14,zone='march'){
+ const ox=entity.x,oy=entity.y;
+ if(!blocked(entity.x+dx,entity.y,r,zone))entity.x+=dx;
+ if(!blocked(entity.x,entity.y+dy,r,zone))entity.y+=dy;
+ if(entity.x!==ox||entity.y!==oy||(!dx&&!dy))return;
+ // A corner can catch both axes. Slide along the open side instead of freezing.
+ for(const n of [8,-8,16,-16]){
+  if(dx&&!blocked(ox+dx,oy+n,r,zone)){entity.x=ox+dx;entity.y=oy+n;return;}
+  if(dy&&!blocked(ox+n,oy+dy,r,zone)){entity.x=ox+n;entity.y=oy+dy;return;}
+ }
+}
 const isBlocked=blocked;
 const pathClear=(a,b,zone='march')=>{const n=Math.ceil(dist(a,b)/8);for(let i=0;i<=n;i++)if(isBlocked(a.x+(b.x-a.x)*i/Math.max(1,n),a.y+(b.y-a.y)*i/Math.max(1,n),14,zone))return false;return true;};
 function searchPath(start,end,zone){

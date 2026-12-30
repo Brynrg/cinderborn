@@ -20,7 +20,7 @@ function persist(){if(!journeyStarted)return;ui.saveFailed=!save(storage,state);
 function clearInput(){keys.clear();ui.walking=false;}
 function focusWorld(){canvas.focus({preventScroll:true});}
 function sound(id){if(!ui.sound)return;try{audio??=new AudioContext();audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.type=id==='fire'?'sawtooth':'sine';o.frequency.value=id==='mend'?560:id==='slash'?140:320;g.gain.setValueAtTime(.035,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.15);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.15);}catch{/* Silent fallback. */}}
-function skill(id){if(paused())return;if(id==='dash')aimDash();if(cast(state,id)){sound(id);persist();}paint();}
+function skill(id){if(paused())return;if(id==='dash'){ui.resumePath=state.path.slice();aimDash();}if(cast(state,id)){sound(id);persist();}paint();}
 function aimDash(){
  const held=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),drop=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);
  if(held||drop){state.player.face=Math.atan2(drop,held);return;}
@@ -97,6 +97,7 @@ function advance(dt){
  ui.walking=input.up||input.down||input.left||input.right;tick(state,dt,input);
  advanceTutorial(state,{moved:ui.walking||state.path.length>0,attacked:input.attack});
  if(needsLesson(state)){ui.screen='lesson';clearInput();}
+ if(ui.resumePath?.length&&!state.combat&&!state.path.length&&!state.player.dash){state.path=ui.resumePath;ui.resumePath=null;}
  if(ui.approach){const n=[...people(state),...nodes(state)].find(n=>n.id===ui.approach);if(n&&dist(n,state.player)<90){state.path=[];talk(state,n.id);ui.approach=null;clearInput();persist();}}
 }
 function frame(now){const dt=Math.min(.05,(now-lastTime)/1000);lastTime=now;if(!manualClock)advance(dt);view=draw(canvas,state,ui);if(now-lastPaint>100){paintUI(state,ui,!!stored);lastPaint=now;}if(now-lastSave>1000&&journeyStarted&&ui.screen!=='entry'){persist();lastSave=now;}requestAnimationFrame(frame);}

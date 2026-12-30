@@ -30,7 +30,7 @@ export const FOES={
  captain:{name:'The Red Captain',hp:480,atk:57,speed:95,range:110,xp:87,coins:45,color:'#b26f6b',kind:'boss',sweep:'Blood arc',blast:'Marked for debt'},
  archivist:{name:'The Drowned Archivist',hp:1600,atk:94,speed:75,range:125,xp:156,coins:90,color:'#9bbdca',kind:'boss',sweep:'Tide of names',blast:'Drowning memory'},
  judge:{name:'The First Judge',hp:2200,atk:112,speed:90,range:135,xp:228,coins:160,color:'#e1cfa1',kind:'boss',sweep:'Crownfall',blast:'Sentence of ash'},
- wolf:{name:'Ash wolf',hp:30,atk:8,speed:105,range:84,xp:18,coins:7,color:'#b6ab96',kind:'beast'},
+ wolf:{name:'Ash wolf',hp:48,atk:8,speed:105,range:84,xp:18,coins:7,color:'#b6ab96',kind:'beast'},
  raider:{name:'Road reaver',hp:46,atk:10,speed:90,range:60,xp:24,coins:10,color:'#9d6656',kind:'blade'},
  jailer:{name:'Conclave jailer',hp:80,atk:12,speed:80,range:66,xp:45,coins:18,color:'#9a9f9e',kind:'warden'},
  warden:{name:'The Seal Warden',hp:380,atk:62,speed:75,range:115,xp:85,coins:30,color:'#ae8a56',kind:'boss'},
@@ -61,7 +61,7 @@ export const SKILLS=[
  {id:'slash',key:'1',name:'Steel',icon:'⚔',cost:0,cd:.6,detail:'Strike a nearby enemy. Hold Space to keep attacking.'},
  {id:'fire',key:'2',name:'Firebrand',icon:'✦',cost:18,cd:3,detail:'A ranged burst of forbidden flame. Raises suspicion.'},
  {id:'mend',key:'3',name:'Mend',icon:'✚',cost:25,cd:10,detail:'Restore health with Embercraft.'},
- {id:'dash',key:'4',name:'Veilstep',icon:'➜',cost:12,cd:2.8,detail:'Dash in your movement direction. Evade attacks during the dash.'},
+ {id:'dash',key:'4',name:'Veilstep',icon:'➜',cost:12,cd:1.8,detail:'Dash in your movement direction. Evade attacks during the dash.'},
  {id:'nova',key:'5',name:'Cinderwake',icon:'✹',cost:32,cd:9,unlock:'forgeChoice',detail:'A ring of fire strikes nearby enemies. Unlocked in Chapter II.'},
  {id:'aegis',key:'6',name:'Nameward',icon:'◇',cost:28,cd:15,unlock:'archiveChoice',detail:'Halve incoming damage for 5 seconds. Unlocked in Chapter III.'},
 ];
@@ -83,7 +83,7 @@ export const enemyById=(s,id)=>s.enemies.find(e=>e.id===id);
 export function stats(s){return {maxHp:100+(s.player.level-1)*12+s.talents.resolve*15+(ITEMS[s.gear.armor]?.hp||0),atk:10+(s.player.level-1)*2+s.talents.steel*2+(ITEMS[s.gear.weapon]?.atk||0),fire:26+(s.player.level-1)*3+s.talents.flame*5+(ITEMS[s.gear.weapon]?.fire||0)+(ITEMS[s.gear.armor]?.fire||0)};}
 
 export const skillCost=(s,id)=>id==='dash'&&s.quests.mara?8:SKILLS.find(k=>k.id===id)?.cost||0;
-export const skillCooldown=(s,id)=>id==='dash'&&s.quests.mara?2.6:SKILLS.find(k=>k.id===id)?.cd||0;
+export const skillCooldown=(s,id)=>id==='dash'&&s.quests.mara?1.6:SKILLS.find(k=>k.id===id)?.cd||0;
 export const potionHeal=s=>s.quests.brann?65:50;
 
 export const skillUnlocked=(s,id)=>{const k=SKILLS.find(k=>k.id===id);return !k?.unlock||!!s.campaign?.[k.unlock];};

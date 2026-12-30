@@ -79,7 +79,7 @@ export function tick(s,dt,input={}){
  dt=Math.min(.05,dt);s.time+=dt;const p=s.player;
  for(const k of Object.keys(s.cooldowns))s.cooldowns[k]=Math.max(0,s.cooldowns[k]-dt);
  p.shield=Math.max(0,(p.shield||0)-dt);p.evade=Math.max(0,(p.evade||0)-dt);s.combat=Math.max(0,s.combat-dt);p.energy=Math.min(80,p.energy+dt*7);
- if(!s.combat){p.hp=Math.min(stats(s).maxHp,p.hp+dt*3);s.heat=Math.max(0,s.heat-dt*3);}
+ if(!s.combat)p.hp=Math.min(stats(s).maxHp,p.hp+dt*3);s.heat=Math.max(0,s.heat-dt*(s.combat?4:3));
  if(s.heat>=60&&!s.heatSpawned){s.heatSpawned=true;notice(s,'Your fire is exposed. Nearby judges sense you from farther away.','danger');}
  if(s.heat<30)s.heatSpawned=false;
  const dx=(input.right?1:0)-(input.left?1:0),dy=(input.down?1:0)-(input.up?1:0);

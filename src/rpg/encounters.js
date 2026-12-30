@@ -26,11 +26,12 @@ export function combatReadout(s,e){
  const ward=bossBound(s,e);if(ward)return {tone:'guarded',title:'Bound to the houses',text:ward,progress:0};
  if(e.windup>0&&e.mark)return {tone:'danger',title:e.mark.name||'Incoming strike',text:`${FOES[e.type].name} · ${inDanger(s.player,e.mark)?(e.mark.hint||'Leave the red circle'):'You are clear'} · ${e.windup.toFixed(1)}s`,progress:e.windup/(e.mark.duration||.65)};
  if(isBoss(e)&&e.recovery>0)return {tone:'opening',title:'Opening — strike now',text:`${FOES[e.type].name} · +50% damage · ${e.recovery.toFixed(1)}s`,progress:e.recovery/2.4};
+ if(e.recovery>0)return {tone:'opening',title:'Opening — strike now',text:`${FOES[e.type].name} missed · ${e.recovery.toFixed(1)}s`,progress:e.recovery/(e.type==='wolf'?1.7:.9)};
  if(e.type==='judge'&&(e.attackIndex||0)%2===1)return {tone:'danger',title:'Second strike coming',text:'Keep moving. The opening comes after both strikes.',progress:0};
  if(isBoss(e))return {tone:'guarded',title:(e.type==='commander'||e.type==='judge')&&(e.hp<FOES[e.type].hp/2||s.campaign?.echoActive)?'Enraged · quicker attacks':'Guard raised',text:`${FOES[e.type].name} · ${e.type==='judge'?'Evade both strikes, then punish the opening.':'Evade, then attack the opening.'}`,progress:0};
  return null;
 }
 export function threat(s){
  const priority=e=>e.mark&&inDanger(s.player,e.mark)?0:e.id===s.target?1:2;
- return s.enemies.filter(e=>!e.dead&&e.aggro&&(isBoss(e)||e.windup>0)&&dist(e,s.player)<550).sort((a,b)=>priority(a)-priority(b)||(priority(a)===0?a.windup-b.windup:dist(a,s.player)-dist(b,s.player)))[0];
+ return s.enemies.filter(e=>!e.dead&&e.aggro&&(isBoss(e)||e.windup>0||e.recovery>0)&&dist(e,s.player)<550).sort((a,b)=>priority(a)-priority(b)||(priority(a)===0?a.windup-b.windup:dist(a,s.player)-dist(b,s.player)))[0];
 }

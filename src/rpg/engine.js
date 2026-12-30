@@ -7,7 +7,7 @@ import {inDanger} from './telegraphs.js';
 import {bossBound} from './campaign-story.js';
 export const alive=s=>s.enemies.filter(e=>!e.dead);
 export function selectTarget(s,id){const e=enemyById(s,id);if(!e||e.dead)return;s.target=id;s.auto=true;s.path=[];}
-export function navigate(s,p){s.path=pathTo(s.player,p,s.zone);s.auto=false;if(!s.path.length){const roads=regionData(s.zone).roads.flat();const road=roads.map(([x,y])=>({x,y})).sort((a,b)=>dist(a,p)-dist(b,p))[0];s.path=road?pathTo(s.player,road,s.zone):[];notice(s,s.path.length?'That ground is blocked. Ash is heading for the nearest road.':'That ground cannot be reached. Try the road or a bridge.');}}
+export function navigate(s,p){s.path=pathTo(s.player,p,s.zone);s.auto=false;if(!s.path.length){const roads=regionData(s.zone).roads.flat().map(([x,y])=>({x,y}));const towardGoal=roads.slice().sort((a,b)=>dist(a,p)-dist(b,p));const towardAsh=roads.slice().sort((a,b)=>dist(a,s.player)-dist(b,s.player));for(const road of [...towardGoal,...towardAsh]){s.path=pathTo(s.player,road,s.zone);if(s.path.length)break;}notice(s,s.path.length?'That ground is blocked. Ash is heading for the nearest road.':'That ground cannot be reached. Try the road or a bridge.');}}
 export function nearestEnemy(s,range=440){return alive(s).filter(e=>dist(e,s.player)<range).sort((a,b)=>dist(a,s.player)-dist(b,s.player))[0];}
 export function cycleTarget(s){const near=alive(s).filter(e=>dist(e,s.player)<500).sort((a,b)=>dist(a,s.player)-dist(b,s.player));if(near.length){s.target=near[(near.findIndex(e=>e.id===s.target)+1)%near.length].id;s.auto=false;}}
 function kill(s,e){
@@ -23,7 +23,7 @@ function kill(s,e){
  if(e.id==='hollowfang')notice(s,'Hollowfang falls. The caravan cache is unguarded.','gold');
 }
 function hitEnemy(s,e,amount,fire=false){if(!e||e.dead)return;const ward=bossBound(s,e);if(ward){notice(s,ward);return;}amount=Math.round(amount*damageMultiplier(e));e.hp-=amount;e.aggro=true;s.combat=4;effect(s,e.x,e.y-35,String(amount),fire?'#ffac63':'#fff0cb');if(e.hp<=0)kill(s,e);}
-function hurt(s,amount){if(s.player.dash>0||s.player.evade>0)return;amount=Math.round(amount*(s.player.shield>0?.5:1));s.player.hp=Math.max(0,s.player.hp-amount);s.combat=5;effect(s,s.player.x,s.player.y-35,`−${amount}`,'#ff8c7c');if(s.player.hp<=0){s.mode='fallen';s.auto=false;s.path=[];notice(s,'Ash has fallen. Iona can bring you back to the last hearth.');}}
+function hurt(s,amount){if(s.player.dash>0||s.player.evade>0){effect(s,s.player.x,s.player.y-35,'Evaded','#d7f3ff');return;}amount=Math.round(amount*(s.player.shield>0?.5:1));s.player.hp=Math.max(0,s.player.hp-amount);s.combat=5;effect(s,s.player.x,s.player.y-35,`−${amount}`,'#ff8c7c');if(s.player.hp<=0){s.mode='fallen';s.auto=false;s.path=[];notice(s,'Ash has fallen. Iona can bring you back to the last hearth.');}}
 export function cast(s,id){
  if(s.mode!=='playing'||s.dialogue)return false;
  const p=s.player;if(!skillUnlocked(s,id))return false;if(s.cooldowns[id]>0){if(id==='dash')notice(s,'Veilstep is still recovering. Step out of the red circle.');return false;}
@@ -54,12 +54,12 @@ function updateEnemy(s,e,dt){
  e.wait=Math.max(0,e.wait-dt);e.recovery=Math.max(0,(e.recovery||0)-dt);
  const reach=def.kind==='boss'?260:e.type==='wolf'&&s.zone==='march'?148:210;
  if(dist(e,p)<reach&&dist(p,camp)>240)e.aggro=true;
- if(!e.aggro)return;
+ if(!e.aggro){if(e.hp<def.hp)e.hp=Math.min(def.hp,e.hp+dt*3);return;}
  const leash=e.type==='wolf'&&s.zone==='march'?340:470;
- if(dist(p,{x:e.homeX,y:e.homeY})>leash||dist(p,camp)<230){e.aggro=false;e.windup=0;e.mark=null;e.recovery=0;e.attackIndex=0;e.hp=def.hp;e.x=e.homeX;e.y=e.homeY;return;}
+ if(dist(p,{x:e.homeX,y:e.homeY})>leash||dist(p,camp)<230){e.aggro=false;e.windup=0;e.mark=null;e.recovery=0;e.attackIndex=0;e.x=e.homeX;e.y=e.homeY;return;}
  s.combat=Math.max(s.combat,1);
  if(e.windup>0){
-  e.windup=Math.max(0,e.windup-dt);if(e.windup<=0){const dodged=e.mark&&!inDanger(p,e.mark);if(e.mark&&inDanger(p,e.mark))hurt(s,def.atk+(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?14:0));s.effects.push({kind:'impact',...e.mark,life:.3,total:.3});e.mark=null;const opening=e.type!=='judge'||e.attackIndex%2===0;e.recovery=isBoss(e)&&opening?2.4:0;e.wait=isBoss(e)?opening?2.4:.45:dodged&&e.type==='wolf'?1.7:1.25;}return;
+  e.windup=Math.max(0,e.windup-dt);if(e.windup<=0){const dodged=e.mark&&!inDanger(p,e.mark);if(e.mark&&inDanger(p,e.mark))hurt(s,def.atk+(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?14:0));else if(dodged)effect(s,p.x,p.y-35,'Evaded','#d7f3ff');s.effects.push({kind:'impact',...e.mark,life:.3,total:.3});e.mark=null;const opening=e.type!=='judge'||e.attackIndex%2===0;e.recovery=isBoss(e)&&opening?2.4:dodged?(e.type==='wolf'?1.7:.9):0;e.wait=isBoss(e)?opening?2.4:.45:dodged&&e.type==='wolf'?1.7:1.25;}return;
  }
  if(e.recovery>0)return;
  const range=def.range;

@@ -75,7 +75,8 @@ export function draw(canvas,s,ui){
  if(s.path.length){const p=s.path.at(-1);c.strokeStyle='#f4dba1';c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y,14,8,0,0,Math.PI*2);c.stroke();}
  for(const e of s.enemies.filter(e=>!e.dead&&e.mark))telegraph(c,e.mark);
  nodes(s).filter(visible).forEach(n=>node(c,n,s));
- const things=[...SCENERY.filter(visible).map(o=>({...o,draw:()=>{c.globalAlpha=[s.player,...folks].some(n=>Math.abs(o.x-n.x)<o.size&&n.y<o.y&&n.y>o.y-o.size*2)?.32:1;drawScenery(c,o,s,quiet);c.globalAlpha=1;}})),...BUILDINGS.map((b,i)=>({...b,y:b.y+b.h,draw:()=>{c.save();if(s.player.x>b.x-25&&s.player.x<b.x+b.w+25&&s.player.y<b.y+b.h&&s.player.y>b.y-170)c.globalAlpha=.38;drawBuilding(c,b,s.zone,i);c.restore();}})).filter(visible)];
+ const watchers=[s.player,...folks,...s.enemies.filter(e=>!e.dead&&dist(e,s.player)<460)];
+ const things=[...SCENERY.filter(visible).map(o=>({...o,draw:()=>{c.globalAlpha=watchers.some(n=>Math.abs(o.x-n.x)<o.size&&n.y<o.y&&n.y>o.y-o.size*2)?.32:1;drawScenery(c,o,s,quiet);c.globalAlpha=1;}})),...BUILDINGS.map((b,i)=>({...b,y:b.y+b.h,draw:()=>{c.save();if(s.player.x>b.x-25&&s.player.x<b.x+b.w+25&&s.player.y<b.y+b.h&&s.player.y>b.y-170)c.globalAlpha=.38;drawBuilding(c,b,s.zone,i);c.restore();}})).filter(visible)];
  for(const n of folks.filter(visible))things.push({...n,draw:()=>drawNpc(c,n,s,quiet)});
  for(const e of s.enemies.filter(e=>(!e.dead||visibleDeath(s,e))&&visible(e)))things.push({...e,draw:()=>{
   if(s.target===e.id&&!e.dead){c.strokeStyle='#efc97b';c.lineWidth=2;c.beginPath();c.ellipse(e.x,e.y+4,FOES[e.type].kind==='boss'?39:27,13,0,0,Math.PI*2);c.stroke();}

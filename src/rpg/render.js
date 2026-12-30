@@ -2,7 +2,7 @@ import {WORLD,FOES,dist} from './data.js';
 import {terrainFor} from './world.js';
 import {people} from './story.js';
 import {trackedObjective,questMark} from './guidance.js';
-import {nodes} from './regions.js';
+import {nodes,regionData} from './regions.js';
 import {sheet} from './art.js';
 import {drawObject} from './objects.js';
 import {terrain,drawScenery,drawBuilding,worldAtmosphere} from './scenery.js';
@@ -11,7 +11,8 @@ const reduced=()=>typeof matchMedia==='function'&&matchMedia('(prefers-reduced-m
 const visualTime=s=>reduced()?0:s.time;
 const oval=(c,x,y,rx,ry,color)=>{c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();};
 function glow(c,x,y,r,color){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);}
-function label(c,text,x,y,color='#eee5c7',size=12){c.font=`600 ${size}px system-ui`;c.textAlign='center';c.lineWidth=3;c.strokeStyle='#15212e';c.strokeText(text,x,y);c.fillStyle=color;c.fillText(text,x,y);}
+function label(c,text,x,y,color='#eee5c7',size=12){if(!text)return;c.font=`600 ${size}px system-ui`;c.textAlign='center';const w=c.measureText(text).width;c.fillStyle='#101820d9';c.fillRect(x-w/2-5,y-size,w+10,size+5);c.lineWidth=3;c.strokeStyle='#15212e';c.strokeText(text,x,y);c.fillStyle=color;c.fillText(text,x,y);}
+function aboveRoof(x,y,zone){let ny=y;for(const b of regionData(zone).buildings)if(x>b.x-10&&x<b.x+b.w+10&&ny>b.y-8&&ny<b.y+b.h+6)ny=b.y-12;return ny;}
 // Off-camera cue: when the tracked goal sits outside the viewport, a small arrow hugs the
 // viewport edge pointing toward it, so the distance readout always has a heading.
 function edgeChevron(c,goal,view,force=false){
@@ -28,9 +29,9 @@ function edgeChevron(c,goal,view,force=false){
  c.moveTo(-9,-8);c.lineTo(3,0);c.lineTo(-9,8);c.stroke();c.restore();
 }
 function markerCovered(goal,view){
- const sx=view.w/2+(goal.x-view.cx)*view.scale,sy=view.h/2+(goal.y-188-view.cy)*view.scale;
- const right=view.w-(view.w>1000?290:230),left=view.w>1000?300:240;
- return sx>right||sx<left&&sy<360||sy<78||sy>view.h-150;
+ const sx=view.w/2+(goal.x-view.cx)*view.scale,sy=view.h/2+(goal.y-206-view.cy)*view.scale;
+ const panelLeft=view.w-(view.w>1000?308:236),left=view.w>1000?300:240;
+ return sx+120>panelLeft&&sy>48&&sy<360||sx<left&&sy<360||sy<78||sy>view.h-150;
 }
 function node(c,n,s){
  if(s.collected.includes(n.id)||(n.kind==='seal'&&s.quests.seal))return;
@@ -87,10 +88,10 @@ export function draw(canvas,s,ui){
  things.push({...s.player,draw:()=>drawActor(c,s.player,s,{hero:true,reduced:quiet})});things.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());
  drawEffects(c,s);
  // Nameplates remain above foreground foliage, rather than being hidden by it.
- for(const n of folks.filter(visible)){const crowded=dist(n,s.player)<78,nx=crowded?n.x+(n.x>=s.player.x?28:-28):n.x;label(c,n.name,nx,n.y-69,'#f0e2bd',12);label(c,questMark(s,n.id),nx,n.y-91,'#ffd879',22);}
- for(const e of s.enemies.filter(e=>!e.dead&&visible(e)&&(dist(e,s.player)<350||s.target===e.id))){const boss=FOES[e.type].kind==='boss',by=e.y-(boss?114:dist(e,s.player)<70?88:62),ex=dist(e,s.player)<70?e.x+(e.x>=s.player.x?22:-22):e.x;label(c,FOES[e.type].name,ex,by,'#f0c9b0',11);c.fillStyle='#182431';c.fillRect(ex-26,by+7,52,5);c.fillStyle='#d48368';c.fillRect(ex-26,by+7,52*Math.max(0,e.hp)/FOES[e.type].hp,5);}
- const ashCrowded=folks.some(n=>dist(n,s.player)<78);label(c,'Ash',s.player.x,s.player.y-(ashCrowded?98:73),'#ffe6a4',13);
- if(ui.track&&goal){const bob=Math.sin(visualTime(s)*3)*4,my=goal.y-188-bob;c.save();c.translate(goal.x,my);c.rotate(Math.PI/4);c.fillStyle='#1b2420';c.fillRect(-11,-11,22,22);c.fillStyle='#f3d48a';c.fillRect(-8,-8,16,16);c.restore();c.strokeStyle='#ffe6a4';c.lineWidth=2;c.beginPath();c.moveTo(goal.x,my+14);c.lineTo(goal.x,goal.y-78);c.stroke();label(c,trackedObjective(s,ui.quest).title,goal.x+(goal.x>1200?42:0),my-18,'#ffe6a4',13);edgeChevron(c,goal,view,markerCovered(goal,view));}
+ for(const n of folks.filter(visible)){const crowded=dist(n,s.player)<78,nx=crowded?n.x+(n.x>=s.player.x?28:-28):n.x,ny=aboveRoof(nx,n.y-69,s.zone);label(c,n.name,nx,ny,'#f0e2bd',12);label(c,questMark(s,n.id),nx,aboveRoof(nx,ny-22,s.zone),'#ffd879',22);}
+ for(const e of s.enemies.filter(e=>!e.dead&&visible(e)&&(dist(e,s.player)<350||s.target===e.id))){const boss=FOES[e.type].kind==='boss',close=dist(e,s.player)<90,by=aboveRoof(e.x,e.y-(boss?114:close?96:62),s.zone),ex=close?e.x+(e.x>=s.player.x?34:-34):e.x;label(c,FOES[e.type].name,ex,by,'#f0c9b0',11);c.fillStyle='#182431';c.fillRect(ex-26,by+7,52,5);c.fillStyle='#d48368';c.fillRect(ex-26,by+7,52*Math.max(0,e.hp)/FOES[e.type].hp,5);}
+ const melee=s.enemies.some(e=>!e.dead&&dist(e,s.player)<90),ashCrowded=folks.some(n=>dist(n,s.player)<78);label(c,'Ash',s.player.x-(melee?32:0),aboveRoof(s.player.x,s.player.y-(ashCrowded||melee?100:73),s.zone),'#ffe6a4',13);
+ if(ui.track&&goal){const bob=Math.sin(visualTime(s)*3)*4,covered=markerCovered(goal,view),panelLeft=view.w-(view.w>1000?308:236),sx=view.w/2+(goal.x-view.cx)*view.scale,mx=covered&&sx>panelLeft-140?view.cx+((panelLeft-150)-view.w/2)/view.scale:goal.x,my=goal.y-188-bob;c.save();c.translate(mx,my);c.rotate(Math.PI/4);c.fillStyle='#1b2420';c.fillRect(-11,-11,22,22);c.fillStyle='#f3d48a';c.fillRect(-8,-8,16,16);c.restore();if(mx===goal.x){c.strokeStyle='#ffe6a4';c.lineWidth=2;c.beginPath();c.moveTo(goal.x,my+14);c.lineTo(goal.x,goal.y-78);c.stroke();}label(c,trackedObjective(s,ui.quest).title,mx,my-18,'#ffe6a4',13);edgeChevron(c,goal,view,covered);}
  c.restore();const shade=c.createRadialGradient(w*.5,h*.48,h*.25,w*.5,h*.5,w*.8);shade.addColorStop(0,'#07171600');shade.addColorStop(1,'#0b172b55');c.fillStyle=shade;c.fillRect(0,0,w,h);
  return view;
 }

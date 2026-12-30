@@ -56,7 +56,7 @@ function updateEnemy(s,e,dt){
  e.wait=Math.max(0,e.wait-dt);e.recovery=Math.max(0,(e.recovery||0)-dt);
  const reach=def.kind==='boss'?260:e.type==='wolf'&&s.zone==='march'?148:210;
  if(dist(e,p)<reach&&dist(p,camp)>280)e.aggro=true;
- if(!e.aggro){if(e.hp<def.hp)e.hp=Math.min(def.hp,e.hp+dt);return;}
+ if(!e.aggro){clearOfPeople(s,e,dt);if(e.hp<def.hp)e.hp=Math.min(def.hp,e.hp+dt);return;}
  const leash=e.type==='wolf'&&s.zone==='march'?340:470;
  if(dist(p,{x:e.homeX,y:e.homeY})>leash||dist(p,camp)<280){e.aggro=false;e.windup=0;e.mark=null;e.recovery=0;e.attackIndex=0;e.x=e.homeX;e.y=e.homeY;return;}
  s.combat=Math.max(s.combat,1);
@@ -87,7 +87,7 @@ export function tick(s,dt,input={}){
  if(p.dash>0){move(p,Math.cos(p.face)*670*dt,Math.sin(p.face)*670*dt,14,s.zone);p.dash=Math.max(0,p.dash-dt);}
  else if(dx||dy){const n=Math.hypot(dx,dy);move(p,dx/n*190*dt,dy/n*190*dt,14,s.zone);}
  else if(s.auto){const e=enemyById(s,s.target);if(e&&!e.dead){p.face=Math.atan2(e.y-p.y,e.x-p.x);if(dist(p,e)>77){if(!s.path.length)s.path=pathTo(p,e,s.zone);if(s.path[0]&&toward(p,s.path[0],190,dt,s.zone))s.path.shift();}else{s.path=[];cast(s,'slash');}}}
- else if(s.path.length){const next=s.path[0];p.face=Math.atan2(next.y-p.y,next.x-p.x);if(toward(p,next,190,dt,s.zone))s.path.shift();}
+ else if(s.path.length){const foe=alive(s).find(e=>e.aggro&&dist(e,p)<110);if(foe){s.path=[];if(!s.target)s.target=foe.id;const text=`${FOES[foe.type].name} has engaged. Travel stopped.`;if(!s.notices.some(n=>n.text===text&&n.until>s.time))notice(s,text);}else{const next=s.path[0];p.face=Math.atan2(next.y-p.y,next.x-p.x);if(toward(p,next,190,dt,s.zone))s.path.shift();}}
  if(input.attack)cast(s,'slash');
  for(const e of s.enemies){if(s.heat>=60&&(isBoss(e)||['jailer','enforcer','champion'].includes(e.type))&&!bossBound(s,e)&&dist(e,p)<360)e.aggro=true;updateEnemy(s,e,dt);if(s.mode==='fallen')break;}
  if(!p.dash)for(const e of alive(s)){if(!e.aggro)continue;const gap=dist(p,e);if(gap<68){const push=Math.min(68-gap,220*dt),dx=gap?(p.x-e.x)/gap:Math.cos(p.face+Math.PI),dy=gap?(p.y-e.y)/gap:Math.sin(p.face+Math.PI);move(p,dx*push,dy*push,14,s.zone);}}

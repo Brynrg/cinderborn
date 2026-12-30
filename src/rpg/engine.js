@@ -23,27 +23,27 @@ function kill(s,e){
  if(e.id==='hollowfang')notice(s,'Hollowfang falls. The caravan cache is unguarded.','gold');
 }
 function hitEnemy(s,e,amount,fire=false){if(!e||e.dead)return;const ward=bossBound(s,e);if(ward){notice(s,ward);return;}amount=Math.round(amount*damageMultiplier(e));e.hp-=amount;e.aggro=true;s.combat=4;effect(s,e.x,e.y-35,String(amount),fire?'#ffac63':'#fff0cb');if(e.hp<=0)kill(s,e);}
-function hurt(s,amount){if(s.player.dash>0)return;amount=Math.round(amount*(s.player.shield>0?.5:1));s.player.hp=Math.max(0,s.player.hp-amount);s.combat=5;effect(s,s.player.x,s.player.y-35,`−${amount}`,'#ff8c7c');if(s.player.hp<=0){s.mode='fallen';s.auto=false;s.path=[];notice(s,'Ash has fallen. Iona can bring you back to the last hearth.');}}
+function hurt(s,amount){if(s.player.dash>0||s.player.evade>0)return;amount=Math.round(amount*(s.player.shield>0?.5:1));s.player.hp=Math.max(0,s.player.hp-amount);s.combat=5;effect(s,s.player.x,s.player.y-35,`−${amount}`,'#ff8c7c');if(s.player.hp<=0){s.mode='fallen';s.auto=false;s.path=[];notice(s,'Ash has fallen. Iona can bring you back to the last hearth.');}}
 export function cast(s,id){
  if(s.mode!=='playing'||s.dialogue)return false;
- const p=s.player;if(!skillUnlocked(s,id))return false;if(s.cooldowns[id]>0)return false;
+ const p=s.player;if(!skillUnlocked(s,id))return false;if(s.cooldowns[id]>0){if(id==='dash')notice(s,'Veilstep is still recovering. Step out of the red circle.');return false;}
  if(id==='potion'){
   if(!p.potions||p.hp>=stats(s).maxHp)return false;p.potions--;p.hp=Math.min(stats(s).maxHp,p.hp+potionHeal(s));s.cooldowns.potion=8;effect(s,p.x,p.y-35,`+${potionHeal(s)}`,'#bde0ad');return true;
  }
- const skill=SKILLS.find(k=>k.id===id);if(!skill||p.energy<skillCost(s,id)){notice(s,'Not enough focus. It regenerates while you fight.');return false;}
+ const skill=SKILLS.find(k=>k.id===id);if(s.cooldowns[id]>0){if(id==='dash')notice(s,'Veilstep is still recovering. Step out of the red circle.');return false;}if(!skill||p.energy<skillCost(s,id)){notice(s,'Not enough focus. It regenerates while you fight.');return false;}
  let e=enemyById(s,s.target);if(!e||e.dead||(id==='slash'&&dist(p,e)>90))e=nearestEnemy(s,id==='slash'?90:440);
  if(id==='slash'||id==='fire'){
   const range=id==='slash'?90:440;
   if(!e||dist(p,e)>range){if(id==='fire')notice(s,'Select an enemy within Firebrand range.');return false;}
   p.face=Math.atan2(e.y-p.y,e.x-p.x);s.target=e.id;
-  if(id==='fire'){s.heat=Math.min(100,s.heat+18);s.effects.push({kind:'beam',x:p.x,y:p.y,tx:e.x,ty:e.y,life:.25,total:.25});}
+  if(id==='fire'){const first=s.heat<1;s.heat=Math.min(100,s.heat+18);s.effects.push({kind:'beam',x:p.x,y:p.y,tx:e.x,ty:e.y,life:.25,total:.25});if(first)notice(s,'Forbidden fire raises suspicion. It fades when you stop casting. At 60, nearby judges sense you from farther away.','danger');}
   else s.effects.push({kind:'slash',x:p.x,y:p.y,angle:p.face,life:.18,total:.18});
   hitEnemy(s,e,id==='fire'?stats(s).fire:stats(s).atk,id==='fire');
  }
  if(id==='mend'){if(p.hp>=stats(s).maxHp)return false;const n=38+(s.quests.herbsDone?10:0)+(s.campaign.medicine?20:0)+Math.max(0,s.player.level-5)*2;p.hp=Math.min(stats(s).maxHp,p.hp+n);effect(s,p.x,p.y-35,`+${n}`,'#bde0ad');}
  if(id==='nova'){const foes=alive(s).filter(e=>dist(e,p)<220);if(!foes.length){notice(s,'Move within 22m of an enemy for Cinderwake.');return false;}for(const foe of foes)hitEnemy(s,foe,stats(s).fire*1.2,true);s.heat=Math.min(100,s.heat+25);s.effects.push({kind:'impact',x:p.x,y:p.y,r:220,life:.6,total:.6});}
  if(id==='aegis'){p.shield=5;effect(s,p.x,p.y-35,'NAMEWARD','#b9e0f5');}
- if(id==='dash'){p.dash=.24;s.path=[];s.auto=false;}
+ if(id==='dash'){p.dash=.24;p.evade=.72;s.path=[];s.auto=false;effect(s,p.x,p.y-40,'VEILSTEP','#d7f3ff');}
  p.energy-=skillCost(s,id);s.cooldowns[id]=skillCooldown(s,id);return true;
 }
 function toward(u,p,speed,dt,zone){const d=dist(u,p);if(d<3)return true;const n=Math.min(speed*dt,d);move(u,(p.x-u.x)/d*n,(p.y-u.y)/d*n,14,zone);return d<speed*dt+3;}
@@ -61,7 +61,8 @@ function updateEnemy(s,e,dt){
  }
  if(e.recovery>0)return;
  const range=def.range;
- if(dist(e,p)>range*.8)toward(e,p,def.speed*(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?1.3:1),dt,s.zone);
+ if(dist(e,p)>Math.max(range*.8,48))toward(e,p,def.speed*(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?1.3:1),dt,s.zone);
+ else if(dist(e,p)<46){const d=dist(e,p)||1;move(e,(e.x-p.x)/d*70*dt,(e.y-p.y)/d*70*dt,14,s.zone);}
  if(dist(e,p)<=(isCampaignBoss(e)?440:range)&&!e.wait){
   const boss=isBoss(e);e.mark=boss?attackPlan(e,p,s.campaign.echoActive,s.campaign.echoes):{x:p.x,y:p.y,r:48};e.windup=boss?e.mark.duration:.65;e.attackIndex=(e.attackIndex||0)+1;
  }
@@ -70,7 +71,7 @@ export function tick(s,dt,input={}){
  if(s.mode!=='playing'||s.dialogue)return;
  dt=Math.min(.05,dt);s.time+=dt;const p=s.player;
  for(const k of Object.keys(s.cooldowns))s.cooldowns[k]=Math.max(0,s.cooldowns[k]-dt);
- p.shield=Math.max(0,(p.shield||0)-dt);s.combat=Math.max(0,s.combat-dt);p.energy=Math.min(80,p.energy+dt*7);
+ p.shield=Math.max(0,(p.shield||0)-dt);p.evade=Math.max(0,(p.evade||0)-dt);s.combat=Math.max(0,s.combat-dt);p.energy=Math.min(80,p.energy+dt*7);
  if(!s.combat){p.hp=Math.min(stats(s).maxHp,p.hp+dt*3);s.heat=Math.max(0,s.heat-dt*3);}
  if(s.heat>=60&&!s.heatSpawned){s.heatSpawned=true;notice(s,'Your fire is exposed. Nearby judges sense you from farther away.','danger');}
  if(s.heat<30)s.heatSpawned=false;

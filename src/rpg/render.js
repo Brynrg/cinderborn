@@ -14,14 +14,23 @@ function glow(c,x,y,r,color){const g=c.createRadialGradient(x,y,0,x,y,r);g.addCo
 function label(c,text,x,y,color='#eee5c7',size=12){c.font=`600 ${size}px system-ui`;c.textAlign='center';c.lineWidth=3;c.strokeStyle='#15212e';c.strokeText(text,x,y);c.fillStyle=color;c.fillText(text,x,y);}
 // Off-camera cue: when the tracked goal sits outside the viewport, a small arrow hugs the
 // viewport edge pointing toward it, so the distance readout always has a heading.
-function edgeChevron(c,goal,view){
+function edgeChevron(c,goal,view,force=false){
  const halfW=view.w/view.scale/2,halfH=view.h/view.scale/2;
  const dx=goal.x-view.cx,dy=goal.y-view.cy;
- if(Math.abs(dx)<halfW-26&&Math.abs(dy)<halfH-26)return;
- const t=1/Math.max(Math.abs(dx)/(halfW-26),Math.abs(dy)/(halfH-26)),ex=view.cx+dx*t,ey=view.cy+dy*t;
+ const insetX=Math.min(halfW-36,Math.max(80,halfW-340/view.scale)),insetTop=Math.min(halfH-36,Math.max(70,halfH-150/view.scale)),insetBot=Math.min(halfH-36,Math.max(70,halfH-170/view.scale));
+ if(!force&&Math.abs(dx)<insetX&&dy>-insetTop&&dy<insetBot)return;
+ const tx=dx>=0?insetX: -insetX, ty=dy>=0?insetBot:-insetTop;
+ const t=1/Math.max(Math.abs(dx)/Math.max(1,Math.abs(tx)),Math.abs(dy)/Math.max(1,dy>=0?insetBot:insetTop),0.0001);
+ const ex=view.cx+dx*Math.min(1,t),ey=view.cy+dy*Math.min(1,t);
  const a=Math.atan2(dy,dx);c.save();c.translate(ex,ey);c.rotate(a);
+ c.fillStyle='#1a2420cc';c.beginPath();c.moveTo(-16,-12);c.lineTo(10,0);c.lineTo(-16,12);c.closePath();c.fill();
  c.strokeStyle='#ffe6a4';c.lineWidth=3;c.lineCap='round';c.beginPath();
  c.moveTo(-9,-8);c.lineTo(3,0);c.lineTo(-9,8);c.stroke();c.restore();
+}
+function markerCovered(goal,view){
+ const sx=view.w/2+(goal.x-view.cx)*view.scale,sy=view.h/2+(goal.y-188-view.cy)*view.scale;
+ const right=view.w-(view.w>1000?290:230),left=view.w>1000?300:240;
+ return sx>right||sx<left&&sy<360||sy<78||sy>view.h-150;
 }
 function node(c,n,s){
  if(s.collected.includes(n.id)||(n.kind==='seal'&&s.quests.seal))return;
@@ -75,10 +84,10 @@ export function draw(canvas,s,ui){
  things.push({...s.player,draw:()=>drawActor(c,s.player,s,{hero:true,reduced:quiet})});things.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());
  drawEffects(c,s);
  // Nameplates remain above foreground foliage, rather than being hidden by it.
- for(const n of folks.filter(visible)){label(c,n.name,n.x,n.y-69,'#f0e2bd',12);label(c,questMark(s,n.id),n.x,n.y-91,'#ffd879',22);}
+ for(const n of folks.filter(visible)){const crowded=dist(n,s.player)<78,nx=crowded?n.x+(n.x>=s.player.x?28:-28):n.x;label(c,n.name,nx,n.y-69,'#f0e2bd',12);label(c,questMark(s,n.id),nx,n.y-91,'#ffd879',22);}
  for(const e of s.enemies.filter(e=>!e.dead&&visible(e)&&(dist(e,s.player)<350||s.target===e.id))){const boss=FOES[e.type].kind==='boss',by=e.y-(boss?114:62);label(c,FOES[e.type].name,e.x,by,'#f0c9b0',11);c.fillStyle='#182431';c.fillRect(e.x-26,by+7,52,5);c.fillStyle='#d48368';c.fillRect(e.x-26,by+7,52*Math.max(0,e.hp)/FOES[e.type].hp,5);}
- label(c,'Ash',s.player.x,s.player.y-73,'#ffe6a4',13);
- if(ui.track&&goal){c.save();c.translate(goal.x,goal.y-108-Math.sin(visualTime(s)*3)*4);c.rotate(Math.PI/4);c.fillStyle='#f3d48a';c.fillRect(-8,-8,16,16);c.restore();label(c,trackedObjective(s,ui.quest).title,goal.x,goal.y-128,'#ffe6a4',12);edgeChevron(c,goal,view);}
+ const ashCrowded=folks.some(n=>dist(n,s.player)<78);label(c,'Ash',s.player.x,s.player.y-(ashCrowded?98:73),'#ffe6a4',13);
+ if(ui.track&&goal){const bob=Math.sin(visualTime(s)*3)*4,my=goal.y-188-bob;c.save();c.translate(goal.x,my);c.rotate(Math.PI/4);c.fillStyle='#1b2420';c.fillRect(-11,-11,22,22);c.fillStyle='#f3d48a';c.fillRect(-8,-8,16,16);c.restore();c.strokeStyle='#ffe6a4';c.lineWidth=2;c.beginPath();c.moveTo(goal.x,my+14);c.lineTo(goal.x,goal.y-78);c.stroke();label(c,trackedObjective(s,ui.quest).title,goal.x,my-18,'#ffe6a4',13);edgeChevron(c,goal,view,markerCovered(goal,view));}
  c.restore();const shade=c.createRadialGradient(w*.5,h*.48,h*.25,w*.5,h*.5,w*.8);shade.addColorStop(0,'#07171600');shade.addColorStop(1,'#0b172b55');c.fillStyle=shade;c.fillRect(0,0,w,h);
  return view;
 }

@@ -5,7 +5,7 @@ import {emptyTutorial,migrateTutorial,TUTORIAL_IDS} from './tutorial.js';
 const savedMaxHp=(type,version)=>version===3?FOES[type].hp:version===2?({bailiff:740,archivist:1060,judge:1600}[type]||FOES[type].hp):({warden:165,commander:235}[type]||FOES[type].hp);
 export const SAVE_KEY='cinderborn-rpg-v1';
 export function createGame(){return {
- version:1,encounterVersion:3,zone:'march',regions:{},campaign:campaignDefaults(),mode:'playing',time:0,player:{...CAMP,hp:100,energy:80,level:1,xp:0,coins:0,potions:3,face:0,dash:0,shield:0},
+ version:1,encounterVersion:3,zone:'march',regions:{},campaign:campaignDefaults(),mode:'playing',time:0,player:{...CAMP,hp:100,energy:80,level:1,xp:0,coins:0,potions:3,face:0,dash:0,evade:0,shield:0},
  gear:{weapon:'worn',armor:'cloak'},bag:['worn','cloak'],talents:{steel:0,flame:0,resolve:0},points:0,
  quests:{metRook:false,herbs:false,herbsDone:false,bounty:false,bountyKills:0,bountyRuns:0,oath:false,defiant:false,mara:false,brann:false,seal:false,complete:false},
  collected:[],waystones:['campfire'],checkpoint:'campfire',heat:0,heatSpawned:false,cooldowns:{slash:0,fire:0,mend:0,dash:0,potion:0,nova:0,aegis:0},
@@ -64,7 +64,7 @@ export function validSave(s){
  return true;
 }
 export function load(storage){try{const s=JSON.parse(storage.getItem(SAVE_KEY));if(!validSave(s))return null;
- s.zone??='march';s.regions??={};s.campaign??=campaignDefaults();s.player.shield??=0;s.cooldowns.nova??=0;s.cooldowns.aegis??=0;migrateTutorial(s);if(s.encounterVersion!==3){for(const enemies of [s.enemies,...Object.values(s.regions).map(r=>r.enemies)])for(const e of enemies){if(!e.dead)e.hp=Math.round(e.hp/savedMaxHp(e.type,s.encounterVersion)*FOES[e.type].hp);}s.encounterVersion=3;}s.path=[];s.auto=false;s.target=null;s.effects=[];s.notices=[];s.dialogue=null;
+ s.zone??='march';s.regions??={};s.campaign??=campaignDefaults();s.player.shield??=0;s.player.evade??=0;s.cooldowns.nova??=0;s.cooldowns.aegis??=0;migrateTutorial(s);if(s.encounterVersion!==3){for(const enemies of [s.enemies,...Object.values(s.regions).map(r=>r.enemies)])for(const e of enemies){if(!e.dead)e.hp=Math.round(e.hp/savedMaxHp(e.type,s.encounterVersion)*FOES[e.type].hp);}s.encounterVersion=3;}s.path=[];s.auto=false;s.target=null;s.effects=[];s.notices=[];s.dialogue=null;
  for(const [zone,enemies] of [[s.zone,s.enemies],...Object.entries(s.regions).map(([id,r])=>[id,r.enemies])])for(const e of enemies){const original=newEnemies(zone).find(a=>a.id===e.id);e.recovery=Number.isFinite(e.recovery)?clamp(e.recovery,0,2.4):0;e.attackIndex=Number.isInteger(e.attackIndex)?Math.max(0,e.attackIndex):0;e.homeX=original.homeX;e.homeY=original.homeY;}
  s.player.hp=clamp(s.player.hp,0,stats(s).maxHp);return s;
 }catch{return null;}}

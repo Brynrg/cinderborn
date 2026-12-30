@@ -10,7 +10,7 @@ import {animationStatus} from './actors.js';
 import {trackedObjective} from './guidance.js';
 import {$,initUI,paintUI} from './ui.js';
 import {nodes,allNodes} from './regions.js';
-import {advanceTutorial,markTutorial} from './tutorial.js';
+import {advanceTutorial,markTutorial,needsLesson} from './tutorial.js';
 let storage;try{storage=window.localStorage;}catch{/* Play remains available without storage. */}
 let stored=load(storage),state=stored||createGame(),journeyStarted=!!stored;
 let ui={screen:'entry',track:true,sound:false,saveFailed:false,lastModal:null,walking:false,approach:null,helpFrom:null,restartFrom:null,quest:'story'};
@@ -20,7 +20,14 @@ function persist(){if(!journeyStarted)return;ui.saveFailed=!save(storage,state);
 function clearInput(){keys.clear();ui.walking=false;}
 function focusWorld(){canvas.focus({preventScroll:true});}
 function sound(id){if(!ui.sound)return;try{audio??=new AudioContext();audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.type=id==='fire'?'sawtooth':'sine';o.frequency.value=id==='mend'?560:id==='slash'?140:320;g.gain.setValueAtTime(.035,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.15);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.15);}catch{/* Silent fallback. */}}
-function skill(id){if(paused())return;if(cast(state,id)){sound(id);persist();}paint();}
+function skill(id){if(paused())return;if(id==='dash')aimDash();if(cast(state,id)){sound(id);persist();}paint();}
+function aimDash(){
+ const held=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),drop=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);
+ if(held||drop){state.player.face=Math.atan2(drop,held);return;}
+ const threat=state.enemies.filter(e=>!e.dead&&e.mark).sort((a,b)=>dist(a.mark,state.player)-dist(b.mark,state.player))[0];
+ if(threat){const dx=state.player.x-threat.x,dy=state.player.y-threat.y;state.player.face=Math.hypot(dx,dy)>4?Math.atan2(dy,dx):state.player.face+Math.PI;return;}
+ const foe=enemyById(state,state.target);if(foe&&!foe.dead)state.player.face=Math.atan2(state.player.y-foe.y,state.player.x-foe.x);
+}
 function interact(){if(paused())return;const n=nearby(state);if(n){talk(state,n.id);clearInput();persist();}else notice(state,'Move near a person, plant, chest or hearth.');paint();}
 function openHelp(from){ui.helpFrom=from;ui.screen='help';clearInput();}
 function act(id){
@@ -29,7 +36,7 @@ function act(id){
  else if(id==='continue'){journeyStarted=true;ui.screen=null;ui.helpFrom=null;focusWorld();}
  else if(id==='help'){if(state.dialogue||state.mode==='fallen')return;openHelp(ui.screen==='entry'||ui.helpFrom==='entry'?'entry':ui.screen==='pause'?'pause':null);}
  else if(id==='help-back'){ui.screen=ui.helpFrom==='pause'?'pause':ui.helpFrom==='entry'?'entry':null;}
- else if(id==='close'){ui.screen=ui.helpFrom==='pause'&&ui.screen==='help'?'pause':null;ui.helpFrom=null;state.dialogue=null;clearInput();persist();focusWorld();}
+ else if(id==='close'||id==='lesson-done'){if(id==='lesson-done'||ui.screen==='lesson')markTutorial(state,'lesson');ui.screen=ui.helpFrom==='pause'&&ui.screen==='help'?'pause':null;ui.helpFrom=null;state.dialogue=null;clearInput();persist();focusWorld();}
  else if(id==='restart'){if(state.mode!=='playing'||state.dialogue)return;ui.restartFrom=ui.screen==='entry'?'entry':null;ui.screen='restart';clearInput();}
  else if(id==='restart-cancel'){ui.screen=ui.restartFrom==='entry'?'entry':null;ui.restartFrom=null;if(!ui.screen)focusWorld();}
  else if(kind==='dismiss-tutorial'){markTutorial(state,value);persist();}
@@ -66,7 +73,7 @@ canvas.addEventListener('pointerdown',event=>{
 });
 const movement=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space']);
 document.addEventListener('keydown',event=>{
- if(event.code==='Escape'){event.preventDefault();if(state.mode==='fallen')return;if(state.dialogue){state.dialogue=null;persist();}else if(ui.screen==='help')ui.screen=ui.helpFrom==='pause'?'pause':ui.helpFrom==='entry'?'entry':null;else if(ui.screen==='entry')return;else if(ui.screen==='restart')ui.screen=ui.restartFrom==='entry'?'entry':null;else ui.screen=ui.screen?null:'pause';clearInput();paint();return;}
+ if(event.code==='Escape'){event.preventDefault();if(state.mode==='fallen')return;if(state.dialogue){state.dialogue=null;persist();}else if(ui.screen==='lesson'){markTutorial(state,'lesson');ui.screen=null;persist();}else if(ui.screen==='help')ui.screen=ui.helpFrom==='pause'?'pause':ui.helpFrom==='entry'?'entry':null;else if(ui.screen==='entry')return;else if(ui.screen==='restart')ui.screen=ui.restartFrom==='entry'?'entry':null;else ui.screen=ui.screen?null:'pause';clearInput();paint();return;}
  if(event.code==='KeyF'&&!event.repeat){event.preventDefault();(document.fullscreenElement?document.exitFullscreen():$('rpg').requestFullscreen()).catch(()=>{});return;}
  if(event.code==='KeyH'&&!event.repeat){event.preventDefault();if(ui.screen==='help')ui.screen=ui.helpFrom==='pause'?'pause':ui.helpFrom==='entry'?'entry':null;else if(!state.dialogue&&state.mode==='playing')openHelp(ui.screen==='entry'?'entry':ui.screen==='pause'?'pause':null);paint();return;}
  if(ui.screen==='entry'||ui.screen==='help'||state.dialogue||state.mode==='fallen')return;
@@ -78,6 +85,7 @@ document.addEventListener('keydown',event=>{
  if(event.code==='Tab'){event.preventDefault();cycleTarget(state);paint();}
  const k=SKILLS.find(k=>'Digit'+k.key===event.code);if(k){event.preventDefault();skill(k.id);}
  if(event.code==='KeyQ'){event.preventDefault();skill('potion');}
+ if(event.code==='Numpad4'){event.preventDefault();skill('dash');}
 });
 document.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',()=>{clearInput();if(!ui.screen&&!state.dialogue)ui.screen='pause';persist();paint();});
@@ -88,6 +96,7 @@ function advance(dt){
  const input={up:keys.has('KeyW')||keys.has('ArrowUp'),down:keys.has('KeyS')||keys.has('ArrowDown'),left:keys.has('KeyA')||keys.has('ArrowLeft'),right:keys.has('KeyD')||keys.has('ArrowRight'),attack:keys.has('Space')};
  ui.walking=input.up||input.down||input.left||input.right;tick(state,dt,input);
  advanceTutorial(state,{moved:ui.walking||state.path.length>0,attacked:input.attack});
+ if(needsLesson(state)){ui.screen='lesson';clearInput();}
  if(ui.approach){const n=[...people(state),...nodes(state)].find(n=>n.id===ui.approach);if(n&&dist(n,state.player)<90){state.path=[];talk(state,n.id);ui.approach=null;clearInput();persist();}}
 }
 function frame(now){const dt=Math.min(.05,(now-lastTime)/1000);lastTime=now;if(!manualClock)advance(dt);view=draw(canvas,state,ui);if(now-lastPaint>100){paintUI(state,ui,!!stored);lastPaint=now;}if(now-lastSave>1000&&journeyStarted&&ui.screen!=='entry'){persist();lastSave=now;}requestAnimationFrame(frame);}

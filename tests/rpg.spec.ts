@@ -28,7 +28,7 @@ test('RPG: discover Hollowfang loot, equip it, rest and fast travel',async({page
 });
 test('RPG: telegraphs, dodge, falling, reload and recovery retain progress',async({page},info)=>{
  await page.goto(url);await ui(page,'new');await speak(page,'rook','begin');await mapWalk(page,{x:720,y:820});
- for(let i=0;i<100;i++){await advance(page,100);if((await game(page)).enemies.some(e=>e.mark))break;}
+ for(let i=0;i<100;i++){await advance(page,100);if((await game(page)).screen==='lesson'){await expect(page.locator('#panel')).toContainText('Veilstep');await ui(page,'lesson-done');}if((await game(page)).enemies.some(e=>e.mark))break;}
  expect((await game(page)).enemies.some(e=>e.mark)).toBe(true);await page.screenshot({path:info.outputPath('telegraph.png')});
  await page.keyboard.down('KeyD');await page.keyboard.press('Digit4');await advance(page,220);await page.keyboard.up('KeyD');expect((await game(page)).cooldowns.dash).toBeGreaterThan(0);
  await advance(page,40000);expect((await game(page)).mode).toBe('fallen');await page.screenshot({path:info.outputPath('fallen.png')});

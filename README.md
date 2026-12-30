@@ -14,7 +14,8 @@ npm run dev -- --host 127.0.0.1 --port 5178 --strictPort
 Open http://127.0.0.1:5178/ in a desktop browser. The default entry is the RPG.
 The title screen offers New Game, Continue when a local save exists, and How to
 Play. The first journey tracks Rook and shows short prompts for moving, talking,
-targeting, steel and dodge; dismissing a prompt is remembered in the save.
+targeting, steel and dodge. Before the first road fight, a paused lesson covers
+Tab, Space and Veilstep. Dismissing a prompt is remembered in the save.
 `trial.html` retains the hex tactical trial; `conclave.html` retains the
 original Conclave campaign. Each uses its own save namespace, and both modes
 link back to the RPG title screen.

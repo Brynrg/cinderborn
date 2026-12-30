@@ -47,12 +47,12 @@ export function cast(s,id){
   if(id==='riposte'&&!(p.riposte>0)){notice(s,'Riposte opens after you dodge a strike.');return false;}
   p.face=Math.atan2(e.y-p.y,e.x-p.x);s.target=e.id;
   if(id==='fire'){
-   const first=s.heat<1,power=firePower(s);s.heat=Math.min(100,s.heat+fireHeat(s));s.effects.push({kind:'beam',x:p.x,y:p.y,tx:e.x,ty:e.y,life:.25,total:.25});if(first)notice(s,'Forbidden fire raises suspicion. Later casts hit harder. At 60, strikes against you hit harder.','danger');hitEnemy(s,e,power,true);
-   if(transformed(s,'flame')){const extra=alive(s).filter(o=>o!==e&&dist(o,e)<160).sort((a,b)=>dist(a,e)-dist(b,e))[0];if(extra){s.effects.push({kind:'beam',x:e.x,y:e.y,tx:extra.x,ty:extra.y,life:.22,total:.22});hitEnemy(s,extra,Math.round(power*.55),true);}}
+   const first=s.heat<1,power=firePower(s);s.heat=Math.min(100,s.heat+fireHeat(s));s.effects.push({kind:'beam',ability:transformed(s,'flame')?'chainbrand':'fire',x:p.x,y:p.y,tx:e.x,ty:e.y,life:.28,total:.28});if(first)notice(s,'Forbidden fire raises suspicion. Later casts hit harder. At 60, strikes against you hit harder.','danger');hitEnemy(s,e,power,true);
+   if(transformed(s,'flame')){const extra=alive(s).filter(o=>o!==e&&dist(o,e)<160).sort((a,b)=>dist(a,e)-dist(b,e))[0];if(extra){s.effects.push({kind:'beam',ability:'chainbrand',x:e.x,y:e.y,tx:extra.x,ty:extra.y,life:.24,total:.24});hitEnemy(s,extra,Math.round(power*.55),true);}}
   }else if(id==='riposte'){
-   s.effects.push({kind:'slash',x:p.x,y:p.y,angle:p.face,life:.18,total:.18});hitEnemy(s,e,Math.round(stats(s).atk*1.7));p.energy=Math.min(80,p.energy+8);p.riposte=0;s.heat=Math.max(0,s.heat-6);
+   s.effects.push({kind:'slash',ability:'riposte',x:p.x,y:p.y,angle:p.face,life:.22,total:.22});hitEnemy(s,e,Math.round(stats(s).atk*1.7));p.energy=Math.min(80,p.energy+8);p.riposte=0;s.heat=Math.max(0,s.heat-6);
   }else{
-   s.effects.push({kind:'slash',x:p.x,y:p.y,angle:p.face,life:.18,total:.18});
+   s.effects.push({kind:'slash',ability:transformed(s,'steel')?'guardbreak':'slash',x:p.x,y:p.y,angle:p.face,life:.2,total:.2});
    const canInterrupt=(transformed(s,'steel')||fx.interrupt)&&p.interrupt<=0&&e.windup>0;
    if(canInterrupt){interrupt(s,e);p.interrupt=6;}
    hitEnemy(s,e,stats(s).atk+(transformed(s,'steel')?3:0));
@@ -62,8 +62,8 @@ export function cast(s,id){
   }
  }
  if(id==='mend'){if(p.hp>=stats(s).maxHp&&!transformed(s,'resolve'))return false;const n=38+(s.quests.herbsDone?10:0)+(s.campaign.medicine?20:0)+Math.max(0,s.player.level-5)*2+(fx.mendBonus||0);p.hp=Math.min(stats(s).maxHp,p.hp+n);effect(s,p.x,p.y-35,`+${n}`,'#bde0ad');if(fx.mendHeat)s.heat=Math.max(0,s.heat-fx.mendHeat);if(rank(s,'resolve')>=2)s.heat=Math.max(0,s.heat-8);if(transformed(s,'resolve')){p.ward=Math.max(p.ward||0,2.4);effect(s,p.x,p.y-48,'WARD','#b9e0f5');}}
- if(id==='nova'){const foes=alive(s).filter(e=>dist(e,p)<220);if(!foes.length){notice(s,'Move within 22m of an enemy for Cinderwake.');return false;}const power=firePower(s,1.2);for(const foe of foes)hitEnemy(s,foe,power,true);s.heat=Math.min(100,s.heat+fireHeat(s,25));s.effects.push({kind:'impact',x:p.x,y:p.y,r:220,life:.6,total:.6});}
- if(id==='pyre'){const foes=alive(s).filter(foe=>dist(foe,p)<200);if(!foes.length){notice(s,'Pyre needs enemies close around Ash.');return false;}const power=firePower(s,.85+Math.min(100,s.heat)/180);for(const foe of foes)hitEnemy(s,foe,power,true);s.heat=Math.max(0,s.heat-32);s.effects.push({kind:'impact',x:p.x,y:p.y,r:200,life:.55,total:.55});}
+ if(id==='nova'){const foes=alive(s).filter(e=>dist(e,p)<220);if(!foes.length){notice(s,'Move within 22m of an enemy for Cinderwake.');return false;}const power=firePower(s,1.2);for(const foe of foes)hitEnemy(s,foe,power,true);s.heat=Math.min(100,s.heat+fireHeat(s,25));s.effects.push({kind:'impact',ability:'nova',x:p.x,y:p.y,r:220,life:.6,total:.6});}
+ if(id==='pyre'){const foes=alive(s).filter(foe=>dist(foe,p)<200);if(!foes.length){notice(s,'Pyre needs enemies close around Ash.');return false;}const power=firePower(s,.85+Math.min(100,s.heat)/180);for(const foe of foes)hitEnemy(s,foe,power,true);s.heat=Math.max(0,s.heat-32);s.effects.push({kind:'impact',ability:'pyre',x:p.x,y:p.y,r:200,life:.55,total:.55});}
  if(id==='aegis'){p.shield=5;effect(s,p.x,p.y-35,'NAMEWARD','#b9e0f5');}
  if(id==='ward'){p.ward=3.2;s.heat=Math.max(0,s.heat-14);effect(s,p.x,p.y-35,'ASHEN WARD','#b9e0f5');}
  if(id==='dash'){p.dash=.14;p.evade=.72;s.path=[];s.auto=false;effect(s,p.x,p.y-40,'VEILSTEP','#d7f3ff');}

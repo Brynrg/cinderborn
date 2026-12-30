@@ -3,7 +3,7 @@ import './art.css';
 import {CAMP,NPCS,NODES,FOES,SKILLS,dist,enemyById,stats,WORLD} from './data.js';
 import {createGame,load,save,equip,talent,revive,notice,travel} from './state.js';
 import {tick,cast,navigate,selectTarget,cycleTarget,alive} from './engine.js';
-import {nearby,talk,choose,objective,people} from './story.js';
+import {nearby,talk,choose,objective,people,standClear} from './story.js';
 import {draw} from './render.js';
 import {loadArt,artStatus} from './art.js';
 import {animationStatus} from './actors.js';
@@ -98,6 +98,7 @@ function advance(dt){
  advanceTutorial(state,{moved:ui.walking||state.path.length>0,attacked:input.attack});
  if(needsLesson(state)){ui.screen='lesson';clearInput();}
  if(ui.resumePath?.length&&!state.combat&&!state.path.length&&!state.player.dash){state.path=ui.resumePath;ui.resumePath=null;}
+ if(!state.dialogue&&!ui.walking&&!state.path.length){const n=people(state).find(n=>dist(n,state.player)<40);if(n)standClear(state,n);}
  if(ui.approach){const n=[...people(state),...nodes(state)].find(n=>n.id===ui.approach);if(n&&dist(n,state.player)<90){state.path=[];talk(state,n.id);ui.approach=null;clearInput();persist();}}
 }
 function frame(now){const dt=Math.min(.05,(now-lastTime)/1000);lastTime=now;if(!manualClock)advance(dt);view=draw(canvas,state,ui);if(now-lastPaint>100){paintUI(state,ui,!!stored);lastPaint=now;}if(now-lastSave>1000&&journeyStarted&&ui.screen!=='entry'){persist();lastSave=now;}requestAnimationFrame(frame);}

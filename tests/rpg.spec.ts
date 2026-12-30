@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {game,advance,ui,go,speak,storyRoute,fight,develop,mapWalk} from './fixtures/rpg.js';
 const url='http://localhost:4173/';
 for(const route of ['oath','defiant'])test(`RPG: ${route} journey through quests, equipment, combat and chapter completion`,async({page},info)=>{
- test.setTimeout(150_000);await page.setViewportSize({width:1440,height:900});const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ test.setTimeout(210_000);await page.setViewportSize({width:1440,height:900});const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  const captured=new Set();page.captureCombat=async(s,e)=>{const phase=e.mark?'warning':e.recovery>0?'opening':null;if(phase&&!captured.has(phase)){captured.add(phase);await expect(page.locator('#combat-cue')).toBeVisible();await page.screenshot({path:info.outputPath(`${route}-boss-${phase}.png`)});}};
  await page.goto(url);await ui(page,'new');const s=await storyRoute(page,route,async(stage:string)=>page.screenshot({path:info.outputPath(`${route}-${stage}.png`)}));
  expect(s.player.level).toBeGreaterThan(2);expect(s.bag).toContain('cinder');expect(s.quests.herbsDone).toBe(true);expect(s.quests.mara).toBe(route==='oath');
@@ -19,7 +19,7 @@ test('RPG: saving unavailable is visible and does not block a new journey',async
 });
 
 test('RPG: discover Hollowfang loot, equip it, rest and fast travel',async({page},info)=>{
- test.setTimeout(90_000);await page.goto(url);await ui(page,'new');await speak(page,'rook','begin');
+ test.setTimeout(120_000);await page.goto(url);await ui(page,'new');await speak(page,'rook','begin');
  await go(page,{x:840,y:410});await fight(page,'hollowfang');await go(page,{x:840,y:410});await page.keyboard.press('KeyE');
  expect((await game(page)).bag).toContain('ranger');await develop(page);expect((await game(page)).gear.armor).toBe('ranger');
  await go(page,{x:1450,y:890});await advance(page,300);for(const e of (await game(page)).enemies.filter(e=>e.aggro&&!e.dead))await fight(page,e.id);await go(page,{x:1450,y:890});await advance(page,5000);await page.keyboard.press('KeyE');expect((await game(page)).checkpoint).toBe('waystone');

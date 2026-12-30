@@ -43,8 +43,10 @@ window takes 50% extra damage. The HUD names attacks and counts down danger and
 openings. The Arbiter becomes faster and hits harder below half health. Forbidden fire raises suspicion and
 extends judges' detection range at high heat.
 
-XP unlocks levels and talent points. Steel, flame and resolve talents change
-actual damage/health. Equipment affects sword damage and maximum health. Normal
+XP unlocks levels and talent points. Steel, flame and resolve still change
+damage, fire and health, and now unlock path skills and rank-4 transformations.
+Chapter I gear carries unique combat effects. The two rescues use different
+objectives: Northwatch overwatch, then a quarry winch. Normal
 road enemies respawn away from the player; named encounters remain defeated.
 Resting replenishes three healing draughts. Defeat costs a small crown fraction
 and returns Ash to the last hearth without deleting story or equipment progress.

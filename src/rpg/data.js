@@ -16,6 +16,7 @@ export const NODES=[
  {id:'herb-c',name:'Silverleaf',kind:'herb',x:740,y:1230},
  {id:'cache',name:'Lost caravan chest',kind:'chest',x:840,y:410},
  {id:'shrine',name:'The trial seal',kind:'seal',x:2120,y:310},
+ {id:'winch',name:'Jammed quarry winch',kind:'winch',x:1935,y:1325},
  {id:'exit',name:'Road to the Conclave',kind:'exit',x:2410,y:900},
 ];
 export const FOES={
@@ -30,17 +31,19 @@ export const FOES={
  captain:{name:'The Red Captain',hp:480,atk:57,speed:95,range:110,xp:87,coins:45,color:'#b26f6b',kind:'boss',sweep:'Blood arc',blast:'Marked for debt'},
  archivist:{name:'The Drowned Archivist',hp:1600,atk:94,speed:75,range:125,xp:156,coins:90,color:'#9bbdca',kind:'boss',sweep:'Tide of names',blast:'Drowning memory'},
  judge:{name:'The First Judge',hp:2200,atk:112,speed:90,range:135,xp:228,coins:160,color:'#e1cfa1',kind:'boss',sweep:'Crownfall',blast:'Sentence of ash'},
- wolf:{name:'Ash wolf',hp:48,atk:8,speed:105,range:84,xp:18,coins:7,color:'#b6ab96',kind:'beast'},
- raider:{name:'Road reaver',hp:46,atk:10,speed:90,range:60,xp:24,coins:10,color:'#9d6656',kind:'blade'},
- jailer:{name:'Conclave jailer',hp:80,atk:12,speed:80,range:66,xp:45,coins:18,color:'#9a9f9e',kind:'warden'},
- warden:{name:'The Seal Warden',hp:380,atk:62,speed:75,range:115,xp:85,coins:30,color:'#ae8a56',kind:'boss'},
- commander:{name:'Arbiter of the Crossing',hp:560,atk:78,speed:85,range:125,xp:120,coins:45,color:'#bfc6cb',kind:'boss'},
- hound:{name:'Hollowfang',hp:115,atk:15,speed:120,range:85,xp:65,coins:22,color:'#6d9da0',kind:'beast'},
+ wolf:{name:'Ash wolf',hp:68,atk:8,speed:105,range:84,xp:18,coins:7,color:'#b6ab96',kind:'beast'},
+ raider:{name:'Road reaver',hp:88,atk:12,speed:90,range:60,xp:24,coins:10,color:'#9d6656',kind:'blade'},
+ jailer:{name:'Conclave jailer',hp:148,atk:13,speed:80,range:66,xp:45,coins:18,color:'#9a9f9e',kind:'warden'},
+ warden:{name:'The Seal Warden',hp:400,atk:54,speed:75,range:115,xp:85,coins:30,color:'#ae8a56',kind:'boss'},
+ commander:{name:'Arbiter of the Crossing',hp:640,atk:72,speed:85,range:125,xp:120,coins:45,color:'#bfc6cb',kind:'boss'},
+ hound:{name:'Hollowfang',hp:176,atk:16,speed:120,range:85,xp:65,coins:22,color:'#6d9da0',kind:'beast'},
+ watcher:{name:'Conclave marksman',hp:74,atk:12,speed:75,range:230,xp:28,coins:12,color:'#8f8680',kind:'ranged'},
 };
 export const SPAWNS=[
  ['wolf-a','wolf',730,820],['wolf-b','wolf',870,920],['wolf-c','wolf',740,1150],
  ['reaver-a','raider',1330,1030],['reaver-b','raider',1690,930],['reaver-c','raider',1770,580],
- ['north-jailer','jailer',1420,340],['south-jailer','jailer',1810,1280],
+ ['north-jailer','jailer',1420,340],['north-watch','watcher',1565,395],
+ ['south-jailer','jailer',1810,1280],['quarry-reaver','raider',1725,1210],
  ['seal-warden','warden',2120,410],['arbiter','commander',2260,890],['hollowfang','hound',840,330],
 ];
 export const ITEMS={
@@ -50,12 +53,17 @@ export const ITEMS={
  moonveil:{name:'Moonwell vestments',slot:'armor',hp:85,fire:8,rarity:'Rare',description:'+85 health, +8 fire damage. Syla’s debt, freely repaid.'},
  remembrance:{name:'Blade of remembrance',slot:'weapon',atk:21,fire:10,rarity:'Rare',description:'+21 steel, +10 fire. The names along its spine will not fade.'},
  accord:{name:'Mantle of the unbound',slot:'armor',hp:115,rarity:'Rare',description:'+115 health. Made for someone who chose their own name.'},
- worn:{name:'Worn exile blade',slot:'weapon',atk:0,rarity:'Common',description:'A serviceable edge. A long way from home.'},
- iron:{name:'Roadwarden steel',slot:'weapon',atk:4,rarity:'Fine',description:'+4 weapon damage. Forged for the long road.'},
- cinder:{name:'Cindersteel',slot:'weapon',atk:8,rarity:'Rare',description:'+8 weapon damage. The flame finally has a name.'},
- cloak:{name:'Traveller’s cloak',slot:'armor',hp:0,rarity:'Common',description:'A stolen crest stitched into the lining.'},
- ranger:{name:'Mistwood mantle',slot:'armor',hp:22,rarity:'Fine',description:'+22 maximum health. The forest keeps its own.'},
- aegis:{name:'Warden’s coat',slot:'armor',hp:38,rarity:'Rare',description:'+38 maximum health. Taken from the Conclave’s sentinel.'},
+ worn:{name:'Worn exile blade',slot:'weapon',atk:0,rarity:'Common',description:'A serviceable edge. A long way from home.',effect:'No unique trick. Steel still costs no focus.'},
+ iron:{name:'Roadwarden steel',slot:'weapon',atk:4,rarity:'Fine',focusOnHit:2,description:'+4 steel. Hits restore 2 focus. Forged for the long road.',effect:'Steel hits restore 2 focus.'},
+ hook:{name:'Reaver hook',slot:'weapon',atk:2,fire:6,fireRange:40,rarity:'Fine',description:'+2 steel, +6 Firebrand, +40 Firebrand range. Taken from the road crews.',effect:'Firebrand reaches farther and hits harder.'},
+ manacles:{name:'Jailer manacles',slot:'weapon',atk:3,interrupt:true,rarity:'Fine',description:'+3 steel. A strike during a windup interrupts the jailer’s chain, once every 6s.',effect:'Steel can interrupt a windup.'},
+ hammer:{name:'Bridgewright hammer',slot:'weapon',atk:5,slashCd:.85,knockback:46,rarity:'Fine',description:'+5 steel. Slower swings that knock a foe back. Brann’s spare tool.',effect:'Steel knocks foes back, but swings slower.'},
+ lantern:{name:'Causeway lantern',slot:'weapon',atk:1,fire:8,fireCost:14,rarity:'Fine',description:'+1 steel, +8 Firebrand. Firebrand costs 14 focus. Vesper’s road light.',effect:'Firebrand costs 14 focus.'},
+ cinder:{name:'Cindersteel',slot:'weapon',atk:8,rarity:'Rare',description:'+8 weapon damage. The flame finally has a name.',effect:'A named edge. No extra trick beyond the steel.'},
+ cloak:{name:'Traveller’s cloak',slot:'armor',hp:0,rarity:'Common',description:'A stolen crest stitched into the lining.',effect:'Light cloth. No unique ward.'},
+ ranger:{name:'Mistwood mantle',slot:'armor',hp:22,dashCd:.25,heatFade:.6,rarity:'Fine',description:'+22 maximum health. Veilstep recovers sooner. The forest keeps its own.',effect:'Veilstep recovers 0.25s sooner.'},
+ wrap:{name:'Iona’s wrap',slot:'armor',hp:12,mend:8,mendHeat:10,rarity:'Fine',description:'+12 health. Mend heals 8 more and cools 10 suspicion.',effect:'Mend heals more and cools suspicion.'},
+ aegis:{name:'Warden’s coat',slot:'armor',hp:38,dr:.12,drHalf:true,rarity:'Rare',description:'+38 maximum health. 12% less damage while above half health.',effect:'Takes less damage while healthy.'},
 };
 export const SKILLS=[
  {id:'slash',key:'1',name:'Steel',icon:'⚔',cost:0,cd:.6,detail:'Strike a nearby enemy. Hold Space to keep attacking.'},
@@ -64,9 +72,16 @@ export const SKILLS=[
  {id:'dash',key:'4',name:'Veilstep',icon:'➜',cost:12,cd:1.8,detail:'Dash in your movement direction. Evade attacks during the dash.'},
  {id:'nova',key:'5',name:'Cinderwake',icon:'✹',cost:32,cd:9,unlock:'forgeChoice',detail:'A ring of fire strikes nearby enemies. Unlocked in Chapter II.'},
  {id:'aegis',key:'6',name:'Nameward',icon:'◇',cost:28,cd:15,unlock:'archiveChoice',detail:'Halve incoming damage for 5 seconds. Unlocked in Chapter III.'},
+ {id:'riposte',key:'7',name:'Riposte',icon:'↺',cost:10,cd:7,talent:'steel',rank:2,detail:'After a dodge, counter in melee. Refunds 8 focus on a hit.'},
+ {id:'pyre',key:'8',name:'Pyre',icon:'✹',cost:22,cd:11,talent:'flame',rank:2,detail:'Spend stored suspicion for a close ring of fire. Heat falls after the burst.'},
+ {id:'ward',key:'9',name:'Ashen Ward',icon:'◇',cost:18,cd:13,talent:'resolve',rank:2,detail:'Cut incoming damage for 3.2s and cool suspicion.'},
 ];
 export const TALENT_CAP=7;
-export const TALENTS={steel:{name:'Tempered steel',detail:'+2 sword damage per rank. Firebrand raises 1 less suspicion.'},flame:{name:'Living flame',detail:'+5 Firebrand damage per rank. Each cast raises 2 more suspicion.'},resolve:{name:'Unbroken',detail:'+15 maximum health per rank. Suspicion fades faster.'}};
+export const TALENTS={
+ steel:{name:'Tempered steel',detail:'+2 sword damage per rank. Rank 2 unlocks Riposte. Rank 4 turns Steel into Guardbreak. Steel hits shed suspicion.',unlocks:['Riposte at rank 2','Guardbreak at rank 4']},
+ flame:{name:'Living flame',detail:'+5 Firebrand damage per rank. Rank 2 unlocks Pyre. Rank 4 lets Firebrand chain. Each cast raises more suspicion.',unlocks:['Pyre at rank 2','Chain Firebrand at rank 4']},
+ resolve:{name:'Unbroken',detail:'+15 maximum health per rank. Rank 2 unlocks Ashen Ward. Rank 4 makes Mend grant a brief ward. Suspicion fades faster.',unlocks:['Ashen Ward at rank 2','Warding Mend at rank 4']},
+};
 export const LORE=[
  ['The Cinder','You are Ash, an exile wearing a dead noble’s signet. The Conclave accepts bloodlines, not refugees. Your forbidden fire could expose the lie—or keep your people alive.'],
  ['House Vorthos','Kargan Ironheart. “Iron wills temper the soul.” Their champions prize strength and conquest.'],
@@ -84,14 +99,24 @@ export function stats(s){return {maxHp:100+(s.player.level-1)*12+s.talents.resol
 export const exposed=s=>s.heat>=60;
 export function fireHeat(s,base=18){return Math.max(8,base+(s.talents.flame||0)*2-(s.talents.steel||0));}
 export function firePower(s,scale=1){return stats(s).fire*scale*(1+Math.min(100,s.heat||0)/250);}
-export function heatDecay(s){return (s.combat?4:3)+(s.talents.resolve||0)*.4;}
+export function heatDecay(s){return (s.combat?4:3)+(s.talents.resolve||0)*.4+(ITEMS[s.gear?.armor]?.heatFade||0);}
 export function roadWarned(s){return !!s.quests?.defiant&&!(s.quests.mara&&s.quests.brann);}
 
-export const skillCost=(s,id)=>id==='dash'&&s.quests.mara?8:SKILLS.find(k=>k.id===id)?.cost||0;
-export const skillCooldown=(s,id)=>id==='dash'&&s.quests.mara?1.6:SKILLS.find(k=>k.id===id)?.cd||0;
+export const skillCost=(s,id)=>id==='fire'?(ITEMS[s.gear?.weapon]?.fireCost??18):id==='dash'&&s.quests.mara?8:SKILLS.find(k=>k.id===id)?.cost||0;
+export const skillCooldown=(s,id)=>{
+ if(id==='slash')return ITEMS[s.gear?.weapon]?.slashCd||.6;
+ if(id==='dash'){const base=s.quests.mara?1.6:1.8;return Math.max(1.1,base-(ITEMS[s.gear?.armor]?.dashCd||0));}
+ return SKILLS.find(k=>k.id===id)?.cd||0;
+};
 export const potionHeal=s=>s.quests.brann?65:50;
 
-export const skillUnlocked=(s,id)=>{const k=SKILLS.find(k=>k.id===id);return !k?.unlock||!!s.campaign?.[k.unlock];};
+export const skillUnlocked=(s,id)=>{
+ if(id==='slash'||id==='potion')return true;
+ const k=SKILLS.find(k=>k.id===id);if(!k)return false;
+ if(k.unlock)return !!s.campaign?.[k.unlock];
+ if(k.talent)return (s.talents?.[k.talent]||0)>=k.rank;
+ return true;
+};
 
 export const ECHO_TRIALS=[
  {name:'Trial of the Crown',pattern:['circle','lane'],detail:'Two strikes: leave the sweep, then sidestep the lane.'},

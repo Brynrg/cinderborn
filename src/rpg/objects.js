@@ -31,6 +31,7 @@ export function drawObject(c,n,s,time){
  }else if(n.kind==='arena'){
   glow(c,x,y-25,75,'#acb2ed2a');c.strokeStyle='#9da7b0';c.lineWidth=11;c.beginPath();c.moveTo(x-27,y);c.lineTo(x-27,y-53);c.quadraticCurveTo(x,y-83,x+27,y-53);c.lineTo(x+27,y);c.stroke();c.strokeStyle='#e2ce9b';c.lineWidth=2;c.beginPath();c.ellipse(x,y-30,15+Math.sin(time)*2,26,0,0,Math.PI*2);c.stroke();
  }else if(n.kind==='seal'){glow(c,x,y-20,60,'#d9bb6c30');crystal(c,x,y-5,'#e8bd71');}
+ else if(n.kind==='winch'){c.fillStyle='#4a4038';c.fillRect(x-18,y-8,36,14);c.strokeStyle='#c4b48a';c.lineWidth=4;c.beginPath();c.arc(x,y-18,14,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(x,y-32);c.lineTo(x,y-4);c.stroke();glow(c,x,y-16,40,'#d8c48a22');}
  else if(['portal','exit'].includes(n.kind)){
   c.strokeStyle='#d5bf88';c.lineWidth=3;for(let i=0;i<3;i++){const dx=(n.to==='march'||n.id.endsWith('return')?-1:1)*(i*12-12);c.beginPath();c.moveTo(x+dx-4,y-9);c.lineTo(x+dx+4,y-4);c.lineTo(x+dx-4,y+1);c.stroke();}glow(c,x,y,55,'#a2d1c82a');
  }

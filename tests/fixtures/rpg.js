@@ -15,7 +15,7 @@ export async function fight(page,id){
  const {cx,cy,w,h,scale}=s.camera,x=(e.x-cx)*scale+w/2,y=(e.y-cy)*scale+h/2;
  await page.locator('#world').click({position:{x,y}});
  s=await game(page);e=s.enemies.find(e=>e.id===id);if(e?.dead)return;assert.equal(s.target,id,`target ${id}`);
- for(let i=0;i<240;i++){
+ for(let i=0;i<400;i++){
   await dismissLesson(page);
   s=await game(page);e=s.enemies.find(e=>e.id===id);if(!e||e.dead)return;
   assert.notEqual(s.mode,'fallen',`fell fighting ${id}`);
@@ -51,9 +51,11 @@ export async function speak(page,id,choice){
  await ui(page,'choice:'+choice);
 }
 export async function develop(page,build='steel'){
- let s=await game(page);if(!s.points&&!s.bag.some(id=>['iron','aegis','ranger','cinder'].includes(id)))return;
+ let s=await game(page);if(!s.points&&!s.bag.some(id=>['iron','aegis','ranger','cinder','hook','wrap','manacles','hammer','lantern'].includes(id)))return;
  await ui(page,'character');
- for(const id of ['iron','ranger','aegis','cinder']){s=await game(page);if(s.bag.includes(id)&&!Object.values(s.gear).includes(id))await ui(page,'equip:'+id);}
+ const weapons=build==='fire'?['lantern','hook','iron','manacles','hammer','cinder']:['hammer','manacles','iron','hook','lantern','cinder'];
+ for(const id of [...weapons,'ranger','wrap','aegis']){s=await game(page);if(s.bag.includes(id)&&!Object.values(s.gear).includes(id))await ui(page,'equip:'+id);}
+ s=await game(page);const best=weapons.find(id=>s.bag.includes(id));if(best&&s.gear.weapon!==best)await ui(page,'equip:'+best);
  while((await game(page)).points){s=await game(page);const id=(build==='fire'?['flame','resolve','steel']:['steel','resolve','flame']).find(k=>s.talents[k]<(s.zone==='march'?3:7));if(!id)break;await ui(page,'talent:'+id);}
  await ui(page,'close');
 }
@@ -67,7 +69,7 @@ export async function storyRoute(page,route='oath',capture=async()=>{}){
  await go(page,{x:1460,y:730});await page.keyboard.press('KeyE');await capture('bargain');await ui(page,'choice:'+(route==='oath'?'oath':'defy'));await capture('choice');
  if(route==='oath'){
   await go(page,{x:1420,y:340});await fight(page,'north-jailer');await speak(page,'mara','free-mara');await develop(page);
-  await go(page,{x:1810,y:1280});await fight(page,'south-jailer');await speak(page,'brann','free-brann');
+  await go(page,{x:1810,y:1280});await fight(page,'south-jailer');await go(page,{x:1935,y:1325});await page.keyboard.press('KeyE');await speak(page,'brann','free-brann');
  }else{await go(page,{x:2120,y:410});await fight(page,'seal-warden');await go(page,{x:2120,y:310});await page.keyboard.press('KeyE');}
  await develop(page);await capture('progression');
  await go(page,{x:1450,y:890});await page.keyboard.press('KeyE');

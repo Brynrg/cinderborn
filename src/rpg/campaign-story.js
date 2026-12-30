@@ -100,7 +100,7 @@ export function campaignDialogue(s,id){const c=s.campaign,dead=id=>enemyById(s,i
 export function campaignChoose(s,id){const c=s.campaign;
  if(id==='continue-forge'){if(!travel(s,'forge'))notice(s,'Lose your pursuers before taking the eastern road.');return true;}
  if(id==='forge-second'){if(s.player.coins<100){notice(s,'Edda needs 100 crowns for a second weapon.');return true;}s.player.coins-=100;giveItem(s,c.temper==='forged'?'focus':'forged');}
- else if(id==='retrain'){if(s.player.coins<40||s.combat>0){notice(s,s.combat>0?'Finish the fight before retraining.':'Retraining costs 40 crowns.');return true;}s.player.coins-=40;s.points+=Object.values(s.talents).reduce((a,b)=>a+b,0);for(const k of Object.keys(s.talents))s.talents[k]=0;s.player.hp=Math.min(s.player.hp,stats(s).maxHp);notice(s,'Talents refunded · open Character (C) to choose a new build.','gold');}
+ else if(id==='retrain'&&s.dialogue==='sable-citadel'){if(s.player.coins<40||s.combat>0){notice(s,s.combat>0?'Finish the fight before retraining.':'Retraining costs 40 crowns.');return true;}s.player.coins-=40;s.points+=Object.values(s.talents).reduce((a,b)=>a+b,0);for(const k of Object.keys(s.talents))s.talents[k]=0;s.player.hp=Math.min(s.player.hp,stats(s).maxHp);notice(s,'Talents refunded · open Character (C) to choose a new build.','gold');}
  else if(id==='forge-begin'){c.forgeAccepted=true;notice(s,'Quest accepted · Break the furnace levy','gold');}
  else if(id.startsWith('forge-')){c.forgeChoice=id.slice(6);gainXP(s,210);if(c.forgeChoice==='house')s.player.coins+=100;notice(s,'Cinderwake unlocked · press 5 for a ring of fire. The Pilgrim Road is open.','gold');}
  else if(id.startsWith('temper-')){c.temper=id.slice(7);giveItem(s,c.temper);gainXP(s,78);}

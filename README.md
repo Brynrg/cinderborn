@@ -22,6 +22,7 @@ link back to the RPG title screen.
 
 - **WASD / arrows:** move. **Click ground:** walk there. **Click enemy:** engage.
 - **Space / 1:** steel. **2:** Firebrand. **3:** Mend. **4:** Veilstep dodge.
+- **7 / 8 / 9:** Riposte, Pyre and Ashen Ward after talent rank 2.
 - **5:** Cinderwake after Chapter II. **6:** Nameward after Chapter III.
 - **E:** interact. **Q:** healing draught. **Tab:** cycle nearby targets.
 - **C / I:** character and inventory. **J:** journal. **M:** world map.
@@ -34,11 +35,14 @@ and the Conclave road. Continue east to Cinderreach, the Veiled Fen and the
 Crownless Citadel. Earlier regions remain accessible through roads and discovered
 hearths; existing RPG characters can continue from the causeway ending.
 
-Levels grant talent points. Equip weapons and armor in Character. Read enemy
+Levels grant talent points. Rank 2 unlocks a path skill; rank 4 transforms Steel,
+Firebrand or Mend. Equip weapons and armor in Character and compare unique
+effects before switching. Sable in Emberrest can refund talents. Read enemy
 red attack areas, move or Veilstep out before impact, and manage regenerating
 focus and cooldowns. Bosses brace for reduced damage, then expose a 2.4-second
 opening after each attack that takes 50% extra damage. Their marked sweeps and
-eruptions alternate in the March; the Arbiter speeds up below half health.
+eruptions alternate in the March; the Arbiter speeds up and adds a lane below
+half health. Hearths and waystones are sanctuaries that break pursuit.
 Later encounters add furnace lanes to sidestep and hollow tides with a safe
 center. The First Judge attacks twice before exposing its recovery window.
 Campaign bosses can mark a ranged attacker, so distance alone is not immunity.

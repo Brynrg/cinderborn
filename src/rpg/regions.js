@@ -37,7 +37,8 @@ export const REGIONS={
 export const regionData=(id='march')=>REGIONS[id]||REGIONS.march;
 export const nodes=s=>regionData(s.zone).nodes;
 export const allNodes=()=>Object.values(REGIONS).flatMap(r=>r.nodes.map(n=>({...n,zone:r.id})));
-export function newEnemies(zone='march'){return regionData(zone).spawns.map(([id,type,x,y])=>({id,type,x,y,homeX:x,homeY:y,hp:FOES[type].hp,dead:false,respawn:0,windup:0,wait:1,mark:null,aggro:false,recovery:0,attackIndex:0}));}
+export function foeHp(id,type){return id==='south-jailer'?168:id==='north-jailer'?148:FOES[type].hp;}
+export function newEnemies(zone='march'){return regionData(zone).spawns.map(([id,type,x,y])=>({id,type,x,y,homeX:x,homeY:y,hp:foeHp(id,type),maxHp:foeHp(id,type),dead:false,respawn:0,windup:0,wait:1,mark:null,aggro:false,recovery:0,attackIndex:0}));}
 export const campaignDefaults=()=>({forgeAccepted:false,forgeChoice:'',temper:'',supplies:false,orynStarted:false,oryn:'',fenAccepted:false,archiveChoice:'',sylaStarted:false,syla:false,medicine:false,bellStep:0,bellSolved:false,finale:false,ending:'',echoes:0,echoActive:false});
 export function unlocked(s,id){return id==='march'||id==='forge'&&s.quests.complete||id==='fen'&&!!s.campaign?.forgeChoice||id==='citadel'&&!!s.campaign?.archiveChoice;}
 export function destination(s,zone,target){if((s.zone||'march')===zone)return target;const order=['march','forge','fen','citadel'],toward=order[order.indexOf(s.zone||'march')+(order.indexOf(zone)>order.indexOf(s.zone||'march')?1:-1)];return nodes(s).find(n=>n.to===toward)||NODES.find(n=>n.id==='exit');}

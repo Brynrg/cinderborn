@@ -3,7 +3,7 @@ import {ROADS,region} from './world.js';
 import {objective,nearby,dialogue,people} from './story.js';
 import {trackedObjective} from './guidance.js';
 import {tutorialPrompt} from './tutorial.js';
-import {combatReadout,threat} from './encounters.js';
+import {combatReadout,threat,isElite} from './encounters.js';
 import {REGIONS,regionData,nodes,allNodes,unlocked} from './regions.js';
 import {CHRONICLE,support} from './campaign-story.js';
 import {npcArt} from './art.js';
@@ -39,7 +39,7 @@ export function paintUI(s,ui,hasSave){
  $('region').textContent=region(p,s.zone);document.querySelector('.location>span').textContent=regionData(s.zone).chapter;$('quest-title').textContent=goal.title;$('quest-text').textContent=goal.text;
  $('track').classList.toggle('tracking',ui.track);$('track').innerHTML=`${ui.track?'Tracking':'Track on ground'} <span>${Math.round(dist(p,goal.target)/10)}m ◇</span>`;
  const side=[s.quests.herbs&&!s.quests.herbsDone?`Silverleaf · ${s.collected.filter(k=>k.startsWith('herb')).length}/3`:null,s.quests.bounty?`Road bounty · ${s.quests.bountyKills}/3`:null].filter(Boolean);$('side-quests').innerHTML=(ui.quest&&ui.quest!=='story'?button('track-quest:story','◇ Main story','side-track'):'')+(s.quests.herbs&&!s.quests.herbsDone?button('track-quest:herbs',`◇ Silverleaf · ${s.collected.filter(k=>k.startsWith('herb')).length}/3`,'side-track'):'')+(s.quests.bounty?button('track-quest:bounty',s.quests.bountyKills>=3?'? Collect road bounty':`◇ Road bounty · ${s.quests.bountyKills}/3`,'side-track'):'');
- $('target').hidden=!t||t.dead;if(t&&!t.dead)$('target').innerHTML=`<small>${FOES[t.type].kind==='boss'?'ELITE':'TARGET'} · ${Math.round(dist(p,t)/10)}m</small><b>${FOES[t.type].name}</b><div class="target-track"><i style="width:${Math.max(0,t.hp)/FOES[t.type].hp*100}%"></i></div><span>${Math.ceil(t.hp)} / ${FOES[t.type].hp}</span>`;
+ $('target').hidden=!t||t.dead;if(t&&!t.dead)$('target').innerHTML=`<small>${FOES[t.type].kind==='boss'||isElite(t)?'ELITE':'TARGET'} · ${Math.round(dist(p,t)/10)}m</small><b>${FOES[t.type].name}</b><div class="target-track"><i style="width:${Math.max(0,t.hp)/FOES[t.type].hp*100}%"></i></div><span>${Math.ceil(t.hp)} / ${FOES[t.type].hp}</span>`;
  const cue=combatReadout(s,threat(s));$('combat-cue').hidden=!cue;if(cue){$('combat-cue').className='glass '+cue.tone;$('combat-cue').innerHTML=`<b>${esc(cue.title)}</b><span>${esc(cue.text)}</span><i style="width:${Math.min(100,cue.progress*100)}%"></i>`;}
  $('heat').hidden=s.heat<1;$('heat').textContent=s.heat>=60?`✦ EXPOSED · ${Math.ceil(s.heat)} suspicion`:`✦ Forbidden fire · ${Math.ceil(s.heat)} suspicion`;$('heat').title='Suspicion rises when you cast Firebrand. It fades while you hold back. At 60, nearby judges sense you from farther away.';
  $('interact-button').hidden=!near;if(near)$('interact-button').innerHTML=`<kbd>E</kbd> ${near.kind==='herb'?'Gather':near.kind==='rest'?'Rest at':near.kind==='chest'?'Open':near.kind==='seal'?'Claim':['exit','portal'].includes(near.kind)?'Enter':near.kind?'Inspect':'Speak to'} ${near.name}`;

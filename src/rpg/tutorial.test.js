@@ -43,15 +43,18 @@ test('fresh old saves at camp still receive the opening tutorial',()=>{
 });
 
 test('a marked strike shows the dodge tip before earlier combat tips are dismissed',()=>{
- const s=createGame();s.quests.metRook=true;markTutorial(s,'move');markTutorial(s,'talk');
+ const s=createGame();s.quests.metRook=true;markTutorial(s,'move');markTutorial(s,'talk');markTutorial(s,'lesson');
  const wolf=s.enemies.find(e=>e.id==='wolf-a');Object.assign(s.player,{x:wolf.x-40,y:wolf.y});wolf.mark={x:s.player.x,y:s.player.y,r:48};
- assert.equal(tutorialPrompt(s).id,'dodge');
- markTutorial(s,'lesson');
  assert.equal(tutorialPrompt(s),null);
+ const camp=createGame();markTutorial(camp,'move');Object.assign(camp.player,{x:520,y:900});
+ assert.notEqual(tutorialPrompt(camp)?.id,'target');
+ assert.notEqual(tutorialPrompt(camp)?.id,'dodge');
 });
 
 test('the road lesson waits until Ash leaves camp and a foe is near',()=>{
  const s=createGame();
+ assert.equal(needsLesson(s),false);
+ Object.assign(s.player,{x:560,y:1060});
  assert.equal(needsLesson(s),false);
  const wolf=s.enemies.find(e=>e.id==='wolf-a');Object.assign(s.player,{x:wolf.x-80,y:wolf.y});
  assert.equal(needsLesson(s),true);

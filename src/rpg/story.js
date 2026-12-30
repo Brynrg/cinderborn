@@ -17,11 +17,11 @@ export function objective(s){
  if(!q.complete)return {title:'Beyond the causeway',text:'Walk east to the Conclave road and press E to finish the chapter.',target:NODES.find(n=>n.id==='exit')};
  return {title:'A name of your own',text:'Explore, improve your equipment, or take another road bounty from Rook.',target:NPCS[0]};
 }
-function standClear(s,n){
- if(dist(s.player,n)>=46)return;
+export function standClear(s,n){
+ if(dist(s.player,n)>=40)return;
  const base=dist(s.player,n)?Math.atan2(s.player.y-n.y,s.player.x-n.x):Math.PI;
  for(const turn of [0,.7,-.7,1.4,-1.4,2.2,-2.2,Math.PI]){
-  const dest={x:n.x+Math.cos(base+turn)*48,y:n.y+Math.sin(base+turn)*48};
+  const dest={x:n.x+Math.cos(base+turn)*42,y:n.y+Math.sin(base+turn)*42};
   if(!blocked(dest.x,dest.y,14,s.zone)){Object.assign(s.player,{x:dest.x,y:dest.y});return;}
  }
 }

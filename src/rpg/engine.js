@@ -3,6 +3,7 @@ import {isBoss,isCampaignBoss,damageMultiplier,attackPlan} from './encounters.js
 import {move,pathTo} from './world.js';
 import {gainXP,giveItem,notice,effect} from './state.js';
 import {regionData} from './regions.js';
+import {people} from './story.js';
 import {inDanger} from './telegraphs.js';
 import {bossBound} from './campaign-story.js';
 export const alive=s=>s.enemies.filter(e=>!e.dead);
@@ -43,29 +44,32 @@ export function cast(s,id){
  if(id==='mend'){if(p.hp>=stats(s).maxHp)return false;const n=38+(s.quests.herbsDone?10:0)+(s.campaign.medicine?20:0)+Math.max(0,s.player.level-5)*2;p.hp=Math.min(stats(s).maxHp,p.hp+n);effect(s,p.x,p.y-35,`+${n}`,'#bde0ad');}
  if(id==='nova'){const foes=alive(s).filter(e=>dist(e,p)<220);if(!foes.length){notice(s,'Move within 22m of an enemy for Cinderwake.');return false;}for(const foe of foes)hitEnemy(s,foe,stats(s).fire*1.2,true);s.heat=Math.min(100,s.heat+25);s.effects.push({kind:'impact',x:p.x,y:p.y,r:220,life:.6,total:.6});}
  if(id==='aegis'){p.shield=5;effect(s,p.x,p.y-35,'NAMEWARD','#b9e0f5');}
- if(id==='dash'){p.dash=.24;p.evade=.72;s.path=[];s.auto=false;effect(s,p.x,p.y-40,'VEILSTEP','#d7f3ff');}
+ if(id==='dash'){p.dash=.14;p.evade=.72;s.path=[];s.auto=false;effect(s,p.x,p.y-40,'VEILSTEP','#d7f3ff');}
  p.energy-=skillCost(s,id);s.cooldowns[id]=skillCooldown(s,id);return true;
 }
 function toward(u,p,speed,dt,zone){const d=dist(u,p);if(d<3)return true;const n=Math.min(speed*dt,d);move(u,(p.x-u.x)/d*n,(p.y-u.y)/d*n,14,zone);return d<speed*dt+3;}
+function clearOfPeople(s,e,dt){for(const n of people(s)){const gap=dist(e,n);if(gap<78){const d=gap||1,dx=gap?(e.x-n.x)/d:0,dy=gap?(e.y-n.y)/d:1;move(e,dx*180*dt,dy*180*dt,14,s.zone);}}}
 function updateEnemy(s,e,dt){
  const def=FOES[e.type],p=s.player,camp=regionData(s.zone).camp;
  if(e.dead){if(['wolf','raider'].includes(e.type)&&s.time>e.respawn&&dist(p,{x:e.homeX,y:e.homeY})>550){e.dead=false;e.hp=def.hp;e.x=e.homeX;e.y=e.homeY;e.wait=1;}return;}
  if(bossBound(s,e))return;
  e.wait=Math.max(0,e.wait-dt);e.recovery=Math.max(0,(e.recovery||0)-dt);
  const reach=def.kind==='boss'?260:e.type==='wolf'&&s.zone==='march'?148:210;
- if(dist(e,p)<reach&&dist(p,camp)>240)e.aggro=true;
- if(!e.aggro){if(e.hp<def.hp)e.hp=Math.min(def.hp,e.hp+dt*3);return;}
+ if(dist(e,p)<reach&&dist(p,camp)>280)e.aggro=true;
+ if(!e.aggro){if(e.hp<def.hp)e.hp=Math.min(def.hp,e.hp+dt);return;}
  const leash=e.type==='wolf'&&s.zone==='march'?340:470;
- if(dist(p,{x:e.homeX,y:e.homeY})>leash||dist(p,camp)<230){e.aggro=false;e.windup=0;e.mark=null;e.recovery=0;e.attackIndex=0;e.x=e.homeX;e.y=e.homeY;return;}
+ if(dist(p,{x:e.homeX,y:e.homeY})>leash||dist(p,camp)<280){e.aggro=false;e.windup=0;e.mark=null;e.recovery=0;e.attackIndex=0;e.x=e.homeX;e.y=e.homeY;return;}
  s.combat=Math.max(s.combat,1);
+ clearOfPeople(s,e,dt);
  if(e.windup>0){
   e.windup=Math.max(0,e.windup-dt);if(e.windup<=0){const dodged=e.mark&&!inDanger(p,e.mark);if(e.mark&&inDanger(p,e.mark))hurt(s,def.atk+(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?14:0));else if(dodged)effect(s,p.x,p.y-35,'Evaded','#d7f3ff');s.effects.push({kind:'impact',...e.mark,life:.3,total:.3});e.mark=null;const opening=e.type!=='judge'||e.attackIndex%2===0;e.recovery=isBoss(e)&&opening?2.4:dodged?(e.type==='wolf'?1.7:.9):0;e.wait=isBoss(e)?opening?2.4:.45:dodged&&e.type==='wolf'?1.7:1.25;}return;
  }
  if(e.recovery>0)return;
  const range=def.range;
  if(dist(e,p)>Math.max(range*.8,74))toward(e,p,def.speed*(['commander','judge'].includes(e.type)&&(e.hp<def.hp/2||s.campaign.echoActive)?1.3:1),dt,s.zone);
- else if(dist(e,p)<70){const d=dist(e,p)||1;move(e,(e.x-p.x)/d*110*dt,(e.y-p.y)/d*110*dt,14,s.zone);}
+ else if(dist(e,p)<70&&!people(s).some(n=>dist(e,n)<80)){const d=dist(e,p)||1;move(e,(e.x-p.x)/d*110*dt,(e.y-p.y)/d*110*dt,14,s.zone);}
  for(const other of s.enemies){if(other===e||other.dead)continue;const gap=dist(e,other);if(gap>0&&gap<58){const d=gap;move(e,(e.x-other.x)/d*90*dt,(e.y-other.y)/d*90*dt,14,s.zone);}}
+ clearOfPeople(s,e,dt);
  if(dist(e,p)<=(isCampaignBoss(e)?440:range)&&!e.wait){
   const boss=isBoss(e);e.mark=boss?attackPlan(e,p,s.campaign.echoActive,s.campaign.echoes):{x:p.x,y:p.y,r:48};e.windup=boss?e.mark.duration:.65;e.attackIndex=(e.attackIndex||0)+1;
  }
@@ -86,5 +90,6 @@ export function tick(s,dt,input={}){
  else if(s.path.length){const next=s.path[0];p.face=Math.atan2(next.y-p.y,next.x-p.x);if(toward(p,next,190,dt,s.zone))s.path.shift();}
  if(input.attack)cast(s,'slash');
  for(const e of s.enemies){if(s.heat>=60&&(isBoss(e)||['jailer','enforcer','champion'].includes(e.type))&&!bossBound(s,e)&&dist(e,p)<360)e.aggro=true;updateEnemy(s,e,dt);if(s.mode==='fallen')break;}
+ if(!p.dash)for(const e of alive(s)){if(!e.aggro)continue;const gap=dist(p,e);if(gap<68){const push=Math.min(68-gap,220*dt),dx=gap?(p.x-e.x)/gap:Math.cos(p.face+Math.PI),dy=gap?(p.y-e.y)/gap:Math.sin(p.face+Math.PI);move(p,dx*push,dy*push,14,s.zone);}}
  for(const f of s.effects)f.life-=dt;s.effects=s.effects.filter(f=>f.life>0);s.notices=s.notices.filter(n=>n.until>s.time);
 }

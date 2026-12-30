@@ -64,7 +64,9 @@ export function draw(canvas,s,ui){
  const rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2),w=rect.width,h=rect.height;
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
  const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- const scale=Math.max(.7,Math.min(1.15,w/1280)),cx=Math.max(w/scale/2,Math.min(WORLD.width-w/scale/2,s.player.x)),cy=Math.max(h/scale/2,Math.min(WORLD.height-h/scale/2,s.player.y));
+ const scale=Math.max(.7,Math.min(1.15,w/1280)),cx=Math.max(w/scale/2,Math.min(WORLD.width-w/scale/2,s.player.x));
+ let cy=Math.max(h/scale/2,Math.min(WORLD.height-h/scale/2,s.player.y));
+ const screenY=h/2+(s.player.y-cy)*scale;if(screenY>h-176)cy+= (screenY-(h-176))/scale;
  const view={cx,cy,scale,w,h},quiet=reduced();observeWorld(s);
  c.save();c.translate(w/2-cx*scale,h/2-cy*scale);c.scale(scale,scale);c.drawImage(terrain(s.zone),0,0);
  const {scenery:SCENERY,buildings:BUILDINGS}=terrainFor(s.zone),folks=people(s),visible=o=>Math.abs(o.x-cx)<w/scale/2+140&&Math.abs(o.y-cy)<h/scale/2+210;

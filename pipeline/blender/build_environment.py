@@ -227,6 +227,40 @@ def log():
     return l
 
 
+def bush():
+    parts = []
+    clumps = [
+        (0.0, 0.0, 0.18, 0.42, 0.36, 0.55, (0.22, 0.36, 0.18)),
+        (0.22, -0.08, 0.22, 0.28, 0.24, 0.42, (0.18, 0.32, 0.16)),
+        (-0.18, 0.12, 0.16, 0.26, 0.22, 0.38, (0.26, 0.40, 0.20)),
+    ]
+    for i, (ox, oy, z, rx, ry, h, col) in enumerate(clumps):
+        crown = loft(
+            f"bush{i}",
+            [
+                ring(ox, oy, z, rx * 0.7, ry * 0.7, 5, rot=0.4 * i),
+                ring(ox, oy, z + h * 0.5, rx, ry, 5, rot=0.2),
+                ring(ox * 0.7, oy * 0.7, z + h, rx * 0.35, ry * 0.3, 5),
+            ],
+        )
+        parts.append(_paint(crown, col))
+    return _join("bush", parts)
+
+
+def grass():
+    parts = []
+    for i, (x, y, h) in enumerate(((-0.08, 0.02, 0.28), (0.06, -0.04, 0.34), (0.0, 0.08, 0.24), (0.1, 0.06, 0.22))):
+        blade = loft(
+            f"blade{i}",
+            [
+                ring(x, y, 0.0, 0.035, 0.02, 4),
+                ring(x + 0.03, y, h, 0.012, 0.008, 4),
+            ],
+        )
+        parts.append(_paint(blade, (0.28, 0.42, 0.20) if i % 2 == 0 else (0.34, 0.40, 0.18)))
+    return _join("grass", parts)
+
+
 def fence():
     parts = []
     for x in (-1.1, 0.0, 1.1):
@@ -254,6 +288,8 @@ def main():
     export_static("stump", stump)
     export_static("log", log)
     export_static("fence", fence)
+    export_static("bush", bush)
+    export_static("grass", grass)
 
 
 if __name__ == "__main__":

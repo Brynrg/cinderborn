@@ -15,5 +15,7 @@ fi
 
 "$GODOT_BIN" --headless --path "$PROJECT" --import
 "$GODOT_BIN" --headless --path "$PROJECT" --export-release "Web" "$OUT/index.html"
+python3 "$ROOT/scripts/patch_web_html.py" "$OUT/index.html"
+find "$OUT" -name "*.import" -delete
 echo "Web export written to $OUT"
 ls -lh "$OUT"

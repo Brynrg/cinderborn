@@ -58,6 +58,9 @@ func dist(ax, az, bx, bz) -> float:
 	return Vector2(ax - bx, az - bz).length()
 
 func notice(text: String, tone := "info") -> void:
+	if notices.size() > 0 and notices[0].text == text:
+		notices[0].until = time + 4.5
+		return
 	notices.push_front({"text": text, "tone": tone, "until": time + 4.5})
 	if notices.size() > 4:
 		notices.resize(4)
@@ -114,6 +117,30 @@ func cycle_target() -> void:
 	target_id = near[idx].id
 	auto = false
 
+func nearest_interactable(limit: float) -> Dictionary:
+	# Talk walks to a person first. The hearth sits closer to the spawn than Rook,
+	# and Rest should not steal the opening conversation.
+	# Iona also stands closer than Rook. Until that talk happens, the quest is his.
+	if not quests.met_rook:
+		for n in npcs:
+			if str(n.id) == "rook":
+				var rd = dist(player.x, player.z, n.x, n.z)
+				if rd < limit:
+					return n
+	var best := {}
+	var best_d := limit
+	for n in npcs:
+		var d = dist(player.x, player.z, n.x, n.z)
+		if d < best_d:
+			best_d = d
+			best = n
+	if not best.is_empty():
+		return best
+	var hd = dist(player.x, player.z, hearth.x, hearth.z)
+	if hd < limit:
+		return hearth
+	return best
+
 func nearby_interact() -> Dictionary:
 	var best := {}
 	var best_d := 2.6
@@ -122,8 +149,12 @@ func nearby_interact() -> Dictionary:
 		if d < best_d:
 			best_d = d
 			best = n
+	# A person in reach wins over the hearth. The fire sits in the middle of camp,
+	# and Rest should not steal Talk while Rook, Iona, or Sable is close enough.
+	if not best.is_empty():
+		return best
 	var hd = dist(player.x, player.z, hearth.x, hearth.z)
-	if hd < 2.4 and hd < best_d:
+	if hd < 2.4:
 		return hearth
 	return best
 
@@ -212,11 +243,16 @@ func choose(choice_id: String) -> void:
 func in_sanctuary() -> bool:
 	return dist(player.x, player.z, 0.0, 0.0) < 9.5
 
+const BRIDGE_HALF := 3.4
+
+func in_river(x: float, z: float) -> bool:
+	return x > 39.0 and x < 49.0 and abs(z) > BRIDGE_HALF
+
 func blocked(x: float, z: float) -> bool:
 	if x < -16.0 or x > 82.0 or z < -22.0 or z > 22.0:
 		return true
-	# River except the bridge deck.
-	if x > 40.0 and x < 48.0 and abs(z) > 1.7:
+	# River except the bridge deck. The deck is wide enough for a diagonal walk.
+	if x > 40.0 and x < 48.0 and abs(z) > BRIDGE_HALF:
 		return true
 	# Tent footprints.
 	for t in [Vector2(-5.2, -3.4), Vector2(5.6, -3.8), Vector2(-6.0, 4.2), Vector2(6.4, 4.6)]:
@@ -231,11 +267,51 @@ func blocked(x: float, z: float) -> bool:
 			return true
 	return false
 
+func walk_to(x: float, z: float) -> void:
+	# A click on the river means "cross the bridge". The water is not walkable.
+	if x > 38.5 and x < 49.5:
+		z = 0.0
+		x = clamp(x, 39.0, 49.0)
+	path.clear()
+	var dest := Vector2(x, z)
+	var start := Vector2(player.x, player.z)
+	if _crosses_river(start, dest):
+		if start.x < 44.0:
+			path.append(Vector2(39.2, 0.0))
+			path.append(Vector2(48.8, 0.0))
+		else:
+			path.append(Vector2(48.8, 0.0))
+			path.append(Vector2(39.2, 0.0))
+	path.append(dest)
+	auto = false
+
+func _crosses_river(a: Vector2, b: Vector2) -> bool:
+	if (a.x <= 40.0 and b.x >= 48.0) or (a.x >= 48.0 and b.x <= 40.0):
+		return true
+	for i in 10:
+		var p = a.lerp(b, float(i) / 9.0)
+		if p.x > 40.0 and p.x < 48.0 and abs(p.y) > BRIDGE_HALF:
+			return true
+	return false
+
+func _slide_to_bridge(ent: Dictionary, step: float) -> void:
+	# Walking into the water slides along the bank onto the bridge deck.
+	var reach = max(step, 0.08)
+	var toward = 0.0 if abs(ent.z) <= reach else ent.z - sign(ent.z) * reach
+	if not blocked(ent.x, toward):
+		ent.z = toward
+
 func try_move(ent: Dictionary, dx: float, dz: float) -> void:
-	if not blocked(ent.x + dx, ent.z):
-		ent.x += dx
-	if not blocked(ent.x, ent.z + dz):
-		ent.z += dz
+	var next_x = ent.x + dx
+	if not blocked(next_x, ent.z):
+		ent.x = next_x
+	elif ent.has("potions") and in_river(next_x, ent.z):
+		_slide_to_bridge(ent, abs(dx))
+	var next_z = ent.z + dz
+	if not blocked(ent.x, next_z):
+		ent.z = next_z
+	elif ent.has("potions") and in_river(ent.x, next_z):
+		_slide_to_bridge(ent, abs(dz))
 
 func cast(id: String) -> bool:
 	if mode != "playing" or dialogue != "":
@@ -273,7 +349,7 @@ func cast(id: String) -> bool:
 		if id == "fire":
 			var first = heat < 1.0
 			heat = min(100.0, heat + 18.0)
-			fire_fx = {"x": player.x, "z": player.z, "tx": e.x, "tz": e.z, "life": 0.42, "span": 0.42}
+			fire_fx = {"x": player.x, "z": player.z, "tx": e.x, "tz": e.z, "life": 0.72, "span": 0.72}
 			if first:
 				notice("Forbidden fire raises suspicion. Later casts hit harder. At 60, strikes against you hit harder.", "danger")
 			_hit_enemy(e, fire_power(), true)
@@ -482,7 +558,8 @@ func combat_readout() -> Dictionary:
 			"progress": threat.windup / max(0.01, threat.mark.get("duration", 0.7)),
 		}
 	if threat.type == "arbiter" and threat.recovery > 0.0:
-		return {"tone": "opening", "title": "Opening — strike now", "text": "Arbiter of the Crossing · +50% damage · %.1fs" % threat.recovery, "progress": threat.recovery / 2.4}
+		# The percent sign must be escaped. Godot treats "% d" in "50% damage" as a format directive.
+		return {"tone": "opening", "title": "Opening — strike now", "text": "Arbiter of the Crossing · +50%% damage · %.1fs" % threat.recovery, "progress": threat.recovery / 2.4}
 	if threat.type == "arbiter":
 		var enraged = threat.hp < threat.max_hp * 0.5
 		return {"tone": "guarded", "title": "Enraged · quicker attacks" if enraged else "Guard raised", "text": "Arbiter of the Crossing · Evade, then attack the opening.", "progress": 0.0}
@@ -491,7 +568,9 @@ func combat_readout() -> Dictionary:
 func tick(dt: float, input: Dictionary) -> void:
 	if mode != "playing" or dialogue != "":
 		return
-	dt = min(dt, 0.05)
+	# Keep real time when a phone hitch drops below 20 fps. A 50 ms cap made
+	# movement and combat run in slow motion on those frames.
+	dt = min(dt, 0.1)
 	time += dt
 	for k in cooldowns.keys():
 		cooldowns[k] = max(0.0, cooldowns[k] - dt)
@@ -566,6 +645,10 @@ func revive() -> void:
 	player.energy = FOCUS_MAX
 	combat = 0.0
 	heat = 0.0
+	target_id = ""
+	auto = false
+	path.clear()
+	notices.clear()
 	for e in enemies:
 		e.aggro = false
 		e.windup = 0.0

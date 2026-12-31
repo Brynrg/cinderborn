@@ -2,7 +2,7 @@
 
 All slice art, models, animation, textures, VFX inputs, and sound are generated in this repo. There are no paid packs and no third-party model libraries.
 
-The live Canvas game is unchanged. This pipeline only feeds `godot/`.
+The live portal build serves this Godot slice at `/games/cinderborn/`. The previous Canvas game is staged at `/games/cinderborn/classic/` by `scripts/build_live.sh`.
 
 ## Art direction
 
@@ -31,7 +31,7 @@ Godot 4.8 imports the GLBs. Character clips are `idle`, `run`, `attack_windup`, 
 
 `pipeline/blender/build_characters.py` builds Ash, Rook, Iona, Sable, a road reaver, a jailer, the ash wolf, and the Arbiter. Humanoids are tapered low-poly bodies with separate `gear_body`, `gear_legs`, `gear_helm`, `gear_cape`, and `gear_weapon` meshes. Wolves are quadrupeds with a snout, ears, tail, and angled legs. The Arbiter is a larger plated knight with a crimson cape and a greatsword.
 
-`pipeline/blender/build_environment.py` builds tents, the lean-to, campfire stones, pines, oaks, rocks, barrels, crates, pillars, the bridge, stumps, logs, and fences.
+`pipeline/blender/build_environment.py` builds tents, the lean-to, campfire stones, pines, oaks, rocks, barrels, crates, pillars, the bridge, stumps, logs, fences, bushes, and grass tufts.
 
 ## Textures and materials
 

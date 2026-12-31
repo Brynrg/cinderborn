@@ -39,6 +39,7 @@ func refresh() -> void:
 	if vp != _built_size:
 		_rebuild()
 	_refresh_cooldowns()
+	_refresh_strike_label()
 
 func _rebuild() -> void:
 	for c in get_children():
@@ -71,7 +72,12 @@ func _rebuild() -> void:
 	if portrait and not wide:
 		btn = 60.0
 	var gap = 8.0
-	var labels = ["Steel", "Firebrand", "Mend", "Veilstep", "Draught"]
+	var strike = "Steel"
+	if host and host.sim and host.sim.progress.style == "ranged":
+		strike = "Shot"
+	elif host and host.sim and host.sim.progress.style == "fire":
+		strike = "Fire"
+	var labels = [strike, "Firebrand", "Mend", "Veilstep", "Draught"]
 	var ids = ["slash", "fire", "mend", "dash", "potion"]
 	# Phones in portrait need two rows. Tablets have room for one large row.
 	var cols = 3 if portrait and not wide else 5
@@ -112,8 +118,8 @@ func _rebuild() -> void:
 		_cd_labels.append(cd)
 
 	_talk = _ability("Talk", "talk", 76.0)
-	_talk.size = Vector2(max(btn + 16.0, 76.0), 48.0)
-	_talk.position = Vector2(origin.x, origin.y - 56.0)
+	_talk.size = Vector2(max(btn + 28.0, 96.0), 52.0)
+	_talk.position = Vector2(origin.x, origin.y - 60.0)
 	root.add_child(_talk)
 
 	_orbit = _ability("Orbit", "orbit", 72.0)
@@ -171,6 +177,18 @@ func _ability(text: String, id: String, width: float) -> Button:
 		b.pressed.connect(func(): host.touch_cast(id))
 	return b
 
+func _refresh_strike_label() -> void:
+	if _buttons.is_empty() or host == null or host.sim == null:
+		return
+	var strike = "Steel"
+	if host.sim.progress.style == "ranged":
+		strike = "Shot"
+	elif host.sim.progress.style == "fire":
+		strike = "Fire"
+	for child in _buttons[0].get_children():
+		if child is Label and child.position.y > 10.0:
+			child.text = strike
+
 func _refresh_cooldowns() -> void:
 	if host == null or host.sim == null:
 		return
@@ -181,7 +199,15 @@ func _refresh_cooldowns() -> void:
 	var near = host.sim.nearby_interact()
 	if _talk:
 		_talk.visible = host.sim.dialogue == ""
-		_talk.text = "Rest" if not near.is_empty() and near.id == "hearth" else "Talk"
+		var verb = "Talk"
+		if not near.is_empty():
+			if near.id == "hearth":
+				verb = "Rest"
+			elif str(near.get("kind", "")) == "herb" or str(near.get("kind", "")) == "ore":
+				verb = "Gather"
+			elif str(near.id) == "station":
+				verb = "Craft"
+		_talk.text = verb
 
 func _on_orbit_input(event: InputEvent) -> void:
 	if not orbit_drag or host == null:

@@ -1,6 +1,8 @@
 extends RefCounted
 class_name SliceSim
 
+const ProgressScript = preload("res://scripts/progress.gd")
+
 ## Real-time slice rules ported from the Canvas RPG: movement, targeting,
 ## Steel, Firebrand, Mend, Veilstep, focus, suspicion, telegraphs, Arbiter pattern.
 
@@ -8,6 +10,7 @@ const PLAYER_SPEED := 5.4
 const DASH_SPEED := 16.0
 const FOCUS_MAX := 80.0
 const FOCUS_REGEN := 7.0
+const CAMP_TENTS := [Vector2(-5.2, -3.4), Vector2(5.6, -3.8), Vector2(-6.0, 4.2), Vector2(6.4, 4.6)]
 
 var time := 0.0
 var mode := "playing" # playing, fallen, won
@@ -35,15 +38,35 @@ var npcs := [
 var hearth := {"id": "hearth", "name": "Refugee hearth", "x": 0.0, "z": 0.0}
 var slash_fx := 0.0
 var fire_fx := {}
+var arrow_fx := {}
 var shake := 0.0
+var gear_dirty := true
+var progress = ProgressScript.new()
+var dirty := false
+var craft_open := false
+var nodes: Array = []
+var station := {"id": "station", "name": "Camp forge", "x": -1.6, "z": -4.8, "kind": "station"}
 
 func _init() -> void:
+	_refresh_vitals(true)
+	nodes = [
+		_node("herb-camp", "herb", "Silverleaf", -4.0, 0.8, "foraging", "silverleaf", 1),
+		_node("herb-road", "herb", "Silverleaf", 17.5, 5.0, "foraging", "silverleaf", 1),
+		_node("herb-bend", "herb", "Silverleaf", 31.0, -5.4, "foraging", "silverleaf", 1),
+		_node("ore-camp", "ore", "Scrap ore", 7.4, -1.4, "mining", "scrap_ore", 1),
+		_node("ore-road", "ore", "Scrap ore", 23.0, -6.2, "mining", "scrap_ore", 1),
+		_node("ore-bend", "ore", "Scrap ore", 35.5, 5.8, "mining", "scrap_ore", 1),
+		_node("ore-ember", "ore", "Ember ore", 57.5, 6.2, "mining", "ember_ore", 3),
+	]
 	enemies = [
 		_enemy("wolf-a", "wolf", 20.0, 3.2),
 		_enemy("wolf-b", "wolf", 25.5, -2.6),
 		_enemy("wolf-c", "wolf", 30.0, 2.4),
 		_enemy("arbiter", "arbiter", 68.0, 0.0),
 	]
+
+func _node(id: String, kind: String, node_name: String, x: float, z: float, skill: String, item: String, need: int) -> Dictionary:
+	return {"id": id, "kind": kind, "name": node_name, "x": x, "z": z, "skill": skill, "item": item, "need": need, "ready": 0.0}
 
 func _enemy(id: String, type: String, x: float, z: float) -> Dictionary:
 	var hp := 68.0 if type == "wolf" else 640.0
@@ -69,10 +92,33 @@ func float_text(x, z, text, color) -> void:
 	floats.append({"x": x, "z": z, "text": text, "color": color, "life": 1.1})
 
 func stats_atk() -> float:
-	return 10.0 + (player.level - 1) * 2.0
+	return 10.0 + (progress.level_of("swordplay") - 1) * 2.0 + progress.weapon_bonus()
+
+func stats_bow() -> float:
+	return 9.0 + (progress.level_of("archery") - 1) * 2.0 + progress.bow_bonus()
 
 func stats_fire() -> float:
-	return 26.0 + (player.level - 1) * 3.0
+	return 26.0 + (progress.level_of("fire") - 1) * 3.0
+
+func _refresh_vitals(fill: bool) -> void:
+	var endurance = progress.level_of("endurance")
+	player.max_hp = 100.0 + (endurance - 1) * 8.0 + progress.armor_hp()
+	player.level = progress.combat_level()
+	if fill:
+		player.hp = player.max_hp
+	else:
+		player.hp = min(player.hp, player.max_hp)
+
+func grant_skill(id: String, amount: int) -> void:
+	var ups = progress.grant(id, amount)
+	player.level = progress.combat_level()
+	if id == "endurance" and ups.size() > 0:
+		_refresh_vitals(false)
+		player.hp = min(player.max_hp, player.hp + 8.0)
+	for note in ups:
+		notice(note, "gold")
+		float_text(player.x, player.z, note, Color(0.95, 0.84, 0.42))
+	dirty = true
 
 func fire_power() -> float:
 	return stats_fire() * (1.0 + min(100.0, heat) / 250.0)
@@ -135,6 +181,17 @@ func nearest_interactable(limit: float) -> Dictionary:
 			best = n
 	if not best.is_empty():
 		return best
+	for node in nodes:
+		var nd = dist(player.x, player.z, node.x, node.z)
+		if nd < best_d:
+			best_d = nd
+			best = node
+	var sd = dist(player.x, player.z, station.x, station.z)
+	if sd < best_d:
+		best_d = sd
+		best = station
+	if not best.is_empty():
+		return best
 	var hd = dist(player.x, player.z, hearth.x, hearth.z)
 	if hd < limit:
 		return hearth
@@ -153,6 +210,16 @@ func nearby_interact() -> Dictionary:
 			best = n
 	# A person in reach wins over the hearth. The fire sits in the middle of camp,
 	# and Rest should not steal Talk while Rook, Iona, or Sable is close enough.
+	# A gather node or the forge still wins when Ash is standing on it.
+	for node in nodes:
+		var nd = dist(player.x, player.z, node.x, node.z)
+		if nd < best_d:
+			best_d = nd
+			best = node
+	var station_d = dist(player.x, player.z, station.x, station.z)
+	if station_d < 2.6 and station_d < best_d:
+		best = station
+		best_d = station_d
 	if not best.is_empty():
 		return best
 	var hd = dist(player.x, player.z, hearth.x, hearth.z)
@@ -201,6 +268,7 @@ func dialogue_for(id: String) -> Dictionary:
 			"text": "I have draughts if the wolves bite deeper than Mend can close. You carry %d crowns." % int(player.coins),
 			"choices": [
 				{"id": "buy-potion", "label": "Buy a healing draught.", "note": "8 crowns · restores 50 health"},
+				{"id": "take-bow", "label": "Take the camp bow.", "note": "Needed for the ranged style"},
 				{"id": "close", "label": "I'll be back.", "note": ""},
 			],
 		}
@@ -216,15 +284,90 @@ func talk(id: String) -> bool:
 		player.potions = max(player.potions, 3)
 		heat = 0.0
 		notice("Rested · health, focus and three potions restored.")
+		dirty = true
 		return true
-	var n = nearby_interact()
-	if n.is_empty() or n.id != id:
-		notice("Move closer to interact.")
+	# Honor the clicked target. A nearer person should not cancel a gather or the forge.
+	for node in nodes:
+		if str(node.id) != id:
+			continue
+		if dist(player.x, player.z, node.x, node.z) > 2.6:
+			notice("Move closer to interact.")
+			return false
+		return gather(id)
+	if id == "station":
+		if dist(player.x, player.z, station.x, station.z) > 2.6:
+			notice("Move closer to interact.")
+			return false
+		craft_open = true
+		auto = false
+		path.clear()
+		return true
+	for n in npcs:
+		if str(n.id) != id:
+			continue
+		if not quests.met_rook and id != "rook":
+			notice("Speak to Rook first.")
+			return false
+		if dist(player.x, player.z, n.x, n.z) > 2.6:
+			notice("Move closer to interact.")
+			return false
+		dialogue = id
+		auto = false
+		path.clear()
+		return true
+	notice("Move closer to interact.")
+	return false
+
+func gather(id: String) -> bool:
+	for node in nodes:
+		if str(node.id) != id:
+			continue
+		if dist(player.x, player.z, node.x, node.z) > 2.6:
+			notice("Move closer to gather.")
+			return false
+		if float(node.ready) > time:
+			notice("%s is still growing back." % node.name)
+			return false
+		if progress.level_of(str(node.skill)) < int(node.need):
+			notice("%s needs %s %d." % [node.name, progress.SKILL_NAMES[node.skill], int(node.need)])
+			return false
+		progress.add_item(str(node.item), 1)
+		node.ready = time + 16.0
+		grant_skill(str(node.skill), 12)
+		notice("Gathered %s." % node.name, "gold")
+		dirty = true
+		return true
+	return false
+
+func craft(recipe_id: String) -> bool:
+	if not craft_open:
+		notice("Use the camp forge to craft.")
 		return false
-	dialogue = id
-	auto = false
-	path.clear()
-	return true
+	for recipe in progress.RECIPES:
+		if str(recipe.id) != recipe_id:
+			continue
+		if progress.level_of(str(recipe.trade)) < int(recipe.need):
+			notice("%s needs %s %d." % [recipe.name, progress.SKILL_NAMES[recipe.trade], int(recipe.need)])
+			return false
+		if not progress.can_craft(recipe):
+			notice("Not enough materials for %s." % recipe.name)
+			return false
+		var cost: Dictionary = recipe.cost
+		for item in cost.keys():
+			progress.take_item(str(item), int(cost[item]))
+		if str(recipe.give) == "potion":
+			player.potions += 1
+		else:
+			progress.add_item(str(recipe.give), 1)
+			if progress.can_wear(str(recipe.give)):
+				progress.wear(str(recipe.give))
+				_refresh_vitals(false)
+				gear_dirty = true
+		grant_skill(str(recipe.trade), 14)
+		notice("Crafted %s." % recipe.name, "gold")
+		dirty = true
+		return true
+	return false
 
 func choose(choice_id: String) -> void:
 	if dialogue == "":
@@ -234,12 +377,20 @@ func choose(choice_id: String) -> void:
 		quests.accepted = true
 		player.xp += 15
 		notice("Quest accepted · The eastern crossing", "gold")
+		dirty = true
 	if choice_id == "buy-potion":
 		if player.coins < 8:
 			notice("Not enough crowns.")
 			return
 		player.coins -= 8
 		player.potions += 1
+	if choice_id == "take-bow":
+		if progress.count_item("ash_bow") <= 0 and str(progress.worn.bow) != "ash_bow":
+			progress.add_item("ash_bow", 1)
+		progress.wear("ash_bow")
+		gear_dirty = true
+		notice("Sable hands you a camp bow.", "gold")
+		dirty = true
 	dialogue = ""
 
 func in_sanctuary() -> bool:
@@ -257,7 +408,7 @@ func blocked(x: float, z: float) -> bool:
 	if x > 40.0 and x < 48.0 and abs(z) > BRIDGE_HALF:
 		return true
 	# Tent footprints.
-	for t in [Vector2(-5.2, -3.4), Vector2(5.6, -3.8), Vector2(-6.0, 4.2), Vector2(6.4, 4.6)]:
+	for t in CAMP_TENTS:
 		if Vector2(x, z).distance_to(t) < 1.5:
 			return true
 	# Arena pillars.
@@ -268,6 +419,22 @@ func blocked(x: float, z: float) -> bool:
 		if Vector2(x, z).distance_to(Vector2(px, pz)) < 0.9:
 			return true
 	return false
+
+func _tent_on_segment(a: Vector2, b: Vector2) -> Vector2:
+	var hit := Vector2(INF, INF)
+	var best := 1.7
+	for tent in CAMP_TENTS:
+		var ab = b - a
+		var span = ab.length_squared()
+		var u = 0.0 if span < 0.0001 else clamp((tent - a).dot(ab) / span, 0.0, 1.0)
+		# Ignore a tent the walker is already leaving, or the destination itself.
+		if u < 0.08 or u > 0.92:
+			continue
+		var d = (a + ab * u).distance_to(tent)
+		if d < best:
+			best = d
+			hit = tent
+	return hit
 
 func walk_to(x: float, z: float) -> void:
 	# A click on the river means "cross the bridge". The water is not walkable.
@@ -284,6 +451,25 @@ func walk_to(x: float, z: float) -> void:
 		else:
 			path.append(Vector2(48.8, 0.0))
 			path.append(Vector2(39.2, 0.0))
+	# Straight clicks across camp can catch a tent. Step around it.
+	var cursor = start if path.is_empty() else path[path.size() - 1]
+	for _i in 4:
+		var tent = _tent_on_segment(cursor, dest)
+		if tent.x == INF:
+			break
+		var dir = dest - cursor
+		if dir.length() < 0.05:
+			break
+		var side = Vector2(-dir.y, dir.x).normalized()
+		var left = tent + side * 2.35
+		var right = tent - side * 2.35
+		var pick = left
+		if blocked(left.x, left.y) or (not blocked(right.x, right.y) and cursor.distance_to(right) < cursor.distance_to(left)):
+			pick = right
+		if blocked(pick.x, pick.y):
+			break
+		path.append(pick)
+		cursor = pick
 	path.append(dest)
 	auto = false
 
@@ -316,7 +502,7 @@ func try_move(ent: Dictionary, dx: float, dz: float) -> void:
 		_slide_to_bridge(ent, abs(dz))
 
 func cast(id: String) -> bool:
-	if mode != "playing" or dialogue != "":
+	if mode != "playing" or dialogue != "" or craft_open:
 		return false
 	if cooldowns.get(id, 0.0) > 0.0:
 		if id == "dash" and (notices.is_empty() or notices[0].text != "Veilstep is still recovering. Step out of the red circle."):
@@ -329,6 +515,7 @@ func cast(id: String) -> bool:
 		player.hp = min(player.max_hp, player.hp + 50.0)
 		cooldowns.potion = 8.0
 		float_text(player.x, player.z, "+50", Color(0.74, 0.88, 0.68))
+		grant_skill("endurance", 4)
 		return true
 	var costs = {"slash": 0.0, "fire": 18.0, "mend": 25.0, "dash": 12.0}
 	var cds = {"slash": 0.6, "fire": 3.0, "mend": 10.0, "dash": 1.8}
@@ -337,6 +524,10 @@ func cast(id: String) -> bool:
 	if player.energy < costs[id]:
 		notice("Not enough focus. It regenerates while you fight.")
 		return false
+	if id == "slash" and progress.style == "ranged":
+		return _shoot()
+	if id == "slash" and progress.style == "fire" and player.energy >= 18.0 and cooldowns.fire <= 0.0:
+		return cast("fire")
 	if id == "slash" or id == "fire":
 		var reach = 2.4 if id == "slash" else 12.0
 		var e = enemy_by_id(target_id)
@@ -355,23 +546,75 @@ func cast(id: String) -> bool:
 			if first:
 				notice("Forbidden fire raises suspicion. Later casts hit harder. At 60, strikes against you hit harder.", "danger")
 			_hit_enemy(e, fire_power(), true)
+			grant_skill("fire", 10)
 		else:
 			slash_fx = 0.18
 			_hit_enemy(e, stats_atk(), false)
 			heat = max(0.0, heat - 2.0)
+			grant_skill("swordplay", 8)
 	elif id == "mend":
 		if player.hp >= player.max_hp:
 			return false
 		player.hp = min(player.max_hp, player.hp + 38.0)
 		float_text(player.x, player.z, "+38", Color(0.74, 0.88, 0.68))
+		grant_skill("endurance", 6)
 	elif id == "dash":
 		player.dash = 0.16
-		player.evade = 0.72
+		player.evade = 0.72 + (progress.level_of("stealth") - 1) * 0.04
 		path.clear()
 		auto = false
 		float_text(player.x, player.z, "VEILSTEP", Color(0.84, 0.95, 1.0))
+		grant_skill("stealth", 10)
 	player.energy -= costs[id]
 	cooldowns[id] = cds[id]
+	return true
+
+func set_style(next: String) -> void:
+	if next != "melee" and next != "ranged" and next != "fire":
+		return
+	if next == "ranged" and str(progress.worn.bow) == "":
+		notice("Equip a bow before using the ranged style.")
+		return
+	progress.style = next
+	gear_dirty = true
+	dirty = true
+	notice("%s style." % next.capitalize())
+
+func wear_gear(id: String) -> bool:
+	if not progress.can_wear(id):
+		var piece = progress.gear(id)
+		if piece.is_empty():
+			return false
+		notice("%s needs %s %d." % [piece.name, progress.SKILL_NAMES[piece.skill], int(piece.need)])
+		return false
+	if not progress.wear(id):
+		notice("You do not have that piece.")
+		return false
+	_refresh_vitals(false)
+	gear_dirty = true
+	dirty = true
+	notice("Wearing %s." % progress.gear(id).name, "gold")
+	return true
+
+func _shoot() -> bool:
+	if str(progress.worn.bow) == "":
+		notice("Equip a bow to shoot.")
+		return false
+	var reach = 11.0
+	var e = enemy_by_id(target_id)
+	if e.is_empty() or e.dead or dist(player.x, player.z, e.x, e.z) > reach:
+		e = nearest_enemy(reach)
+	if e.is_empty() or dist(player.x, player.z, e.x, e.z) > reach:
+		notice("Select an enemy within bow range.")
+		return false
+	player.face = atan2(e.x - player.x, e.z - player.z)
+	target_id = e.id
+	arrow_fx = {"x": player.x, "z": player.z, "tx": e.x, "tz": e.z, "life": 0.62, "span": 0.62}
+	_hit_enemy(e, stats_bow(), false)
+	grant_skill("archery", 8)
+	heat = max(0.0, heat - 1.0)
+	player.energy -= 0.0
+	cooldowns.slash = 0.85
 	return true
 
 func _damage_mult(e: Dictionary) -> float:
@@ -388,9 +631,9 @@ func _hit_enemy(e: Dictionary, amount: float, fire: bool) -> void:
 	float_text(e.x, e.z, str(int(amount)), Color(1.0, 0.67, 0.39) if fire else Color(1.0, 0.94, 0.8))
 	shake = max(shake, 0.18 if fire else 0.1)
 	if e.hp <= 0.0:
-		_kill(e)
+		_kill(e, fire, progress.style == "ranged" and not fire)
 
-func _kill(e: Dictionary) -> void:
+func _kill(e: Dictionary, fire := false, bow := false) -> void:
 	e.dead = true
 	e.hp = 0.0
 	e.windup = 0.0
@@ -401,7 +644,10 @@ func _kill(e: Dictionary) -> void:
 	var coins = 7 if e.type == "wolf" else 45
 	player.coins += coins
 	player.xp += xp
+	var skill = "fire" if fire else ("archery" if bow else "swordplay")
+	grant_skill(skill, 12 if e.type == "wolf" else 28)
 	float_text(e.x, e.z, "+%d XP" % xp, Color(0.91, 0.81, 0.51))
+	dirty = true
 	if target_id == e.id:
 		target_id = ""
 		auto = false
@@ -414,14 +660,17 @@ func _kill(e: Dictionary) -> void:
 func _hurt(amount: float) -> void:
 	if player.dash > 0.0 or player.evade > 0.0:
 		float_text(player.x, player.z, "Evaded", Color(0.84, 0.95, 1.0))
+		grant_skill("stealth", 6)
 		return
 	if heat >= 60.0:
 		amount *= 1.15
+	amount *= 1.0 - progress.armor_guard()
 	amount = round(amount)
 	player.hp = max(0.0, player.hp - amount)
 	combat = 5.0
 	shake = max(shake, 0.28)
 	float_text(player.x, player.z, "-%d" % int(amount), Color(1.0, 0.55, 0.49))
+	grant_skill("endurance", 6)
 	if player.hp <= 0.0:
 		mode = "fallen"
 		auto = false
@@ -509,6 +758,7 @@ func _update_enemy(e: Dictionary, dt: float) -> void:
 				_hurt(atk)
 			elif dodged:
 				float_text(player.x, player.z, "Evaded", Color(0.84, 0.95, 1.0))
+				grant_skill("stealth", 6)
 			e.mark = {}
 			var opening = e.type == "arbiter"
 			e.recovery = 2.4 if opening else (1.7 if dodged else 0.0)
@@ -568,7 +818,7 @@ func combat_readout() -> Dictionary:
 	return {}
 
 func tick(dt: float, input: Dictionary) -> void:
-	if mode != "playing" or dialogue != "":
+	if mode != "playing" or dialogue != "" or craft_open:
 		return
 	# Keep real time when a phone hitch drops below 20 fps. A 50 ms cap made
 	# movement and combat run in slow motion on those frames.
@@ -583,6 +833,10 @@ func tick(dt: float, input: Dictionary) -> void:
 		player.hp = min(player.max_hp, player.hp + dt * 3.0)
 	heat = max(0.0, heat - dt * (4.0 if combat > 0.0 else 3.0))
 	slash_fx = max(0.0, slash_fx - dt)
+	if not arrow_fx.is_empty():
+		arrow_fx.life -= dt
+		if arrow_fx.life <= 0.0:
+			arrow_fx = {}
 	if not fire_fx.is_empty():
 		fire_fx.life -= dt
 		if fire_fx.life <= 0.0:
@@ -616,7 +870,8 @@ func tick(dt: float, input: Dictionary) -> void:
 		if not e.is_empty() and not e.dead:
 			player.face = atan2(e.x - player.x, e.z - player.z)
 			var d = dist(player.x, player.z, e.x, e.z)
-			if d > 2.1:
+			var hold = 8.4 if progress.style == "ranged" else (10.0 if progress.style == "fire" else 2.1)
+			if d > hold:
 				try_move(player, sin(player.face) * PLAYER_SPEED * dt, cos(player.face) * PLAYER_SPEED * dt)
 				player.moving = true
 			else:
@@ -654,8 +909,10 @@ func revive() -> void:
 	floats.clear()
 	slash_fx = 0.0
 	fire_fx = {}
+	arrow_fx = {}
 	shake = 0.0
 	dialogue = ""
+	craft_open = false
 	for e in enemies:
 		e.aggro = false
 		e.windup = 0.0
@@ -666,4 +923,47 @@ func revive() -> void:
 			e.x = e.home_x
 			e.z = e.home_z
 			e.hp = e.max_hp
+	_refresh_vitals(true)
 	notice("Iona pulls you back to the hearth.")
+	dirty = true
+
+func save_blob() -> Dictionary:
+	var dead := []
+	for e in enemies:
+		if e.dead:
+			dead.append(e.id)
+	return {
+		"quests": quests.duplicate(true),
+		"coins": int(player.coins),
+		"potions": int(player.potions),
+		"x": player.x,
+		"z": player.z,
+		"dead": dead,
+		"mode": mode,
+	}
+
+func load_blob(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	if not progress.from_dict(data):
+		return
+	_refresh_vitals(true)
+	var saved_quests = data.get("quests", {})
+	if typeof(saved_quests) == TYPE_DICTIONARY:
+		for key in quests.keys():
+			if saved_quests.has(key):
+				quests[key] = bool(saved_quests[key])
+	player.coins = int(data.get("coins", 0))
+	player.potions = int(data.get("potions", 3))
+	player.x = float(data.get("x", 0.0))
+	player.z = float(data.get("z", 2.4))
+	var dead = data.get("dead", [])
+	if typeof(dead) == TYPE_ARRAY:
+		for e in enemies:
+			if dead.has(e.id):
+				e.dead = true
+				e.hp = 0.0
+				e.anim = "death"
+	if quests.complete:
+		mode = "won"
+	dirty = false

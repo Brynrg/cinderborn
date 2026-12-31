@@ -2,6 +2,7 @@ extends Node
 
 const SimScript = preload("res://scripts/sim.gd")
 const TouchScript = preload("res://scripts/touch_controls.gd")
+const ProgressScript = preload("res://scripts/progress.gd")
 
 var sim
 var world: Node3D
@@ -50,6 +51,22 @@ var _safe_cache := Vector4(-1, -1, -1, -1)
 var _safe_cache_ms := 0
 var _fit_size := Vector2.ZERO
 var _hud_sig := ""
+var skills_open := false
+var save_clock := 0.0
+var toast_text := ""
+var toast_until := 0
+var arrow_mesh: MeshInstance3D
+var dressed_sig := ""
+var creating := false
+var draft_look := {
+	"name": "Ash",
+	"body": "even",
+	"skin": 1,
+	"hair": 0,
+	"hair_style": "crop",
+	"starting_look": "hooded",
+}
+var name_field: LineEdit
 
 func _ready() -> void:
 	_parse_args()
@@ -64,7 +81,7 @@ func _ready() -> void:
 	_build_audio()
 	_show_title()
 	if shot_mode != "" or demo:
-		_start_game()
+		_begin_session(false)
 		_apply_shot_setup()
 
 func _parse_args() -> void:
@@ -78,6 +95,7 @@ func _parse_args() -> void:
 
 func _show_title() -> void:
 	playing = false
+	creating = false
 	if title_layer:
 		title_layer.queue_free()
 		title_layer = null
@@ -119,7 +137,10 @@ func _show_title() -> void:
 	box.add_child(eyebrow)
 	box.add_child(title)
 	box.add_child(sub)
-	for pair in [["New Game", _start_game], ["How to Play", _show_help], ["Classic version", _open_classic]]:
+	var entries = [["New Game", _show_creation], ["How to Play", _show_help], ["Classic version", _open_classic]]
+	if ProgressScript.has_save():
+		entries.insert(0, ["Continue", _continue_game])
+	for pair in entries:
 		var b = _button(pair[0], pair[1])
 		b.custom_minimum_size = Vector2(min(280.0, vp.x - 48.0), 40 if short else 48)
 		box.add_child(b)
@@ -159,7 +180,7 @@ func _show_help() -> void:
 	panel.size = Vector2(panel_w, panel_h)
 	root.add_child(panel)
 	var font_size = 15 if vp.y < 520.0 or vp.x < 700.0 else 22
-	var help = "Joystick or tap the ground to move. Tap an enemy to target. Steel and Firebrand also hit the nearest foe.\nTwo-finger drag, or hold Orbit and drag, turns the camera. Pinch zooms.\nSteel, Firebrand, Mend, Veilstep, and Draught are the right-hand buttons. Talk speaks or rests.\nLeave red ground before a hit lands. The Arbiter opens for 2.4 seconds after each attack.\nLandscape is wider on a phone. Portrait stays playable." if touch_device else "Move with WASD or click the ground. Click an enemy or press Tab to target.\nArrow keys or middle mouse orbit the camera. Scroll zooms.\nSpace or 1 strikes with Steel. 2 casts Firebrand and raises suspicion.\n3 Mends. 4 Veilsteps through a marked strike. Q drinks a draught.\nE talks or rests at the hearth. Leave red ground before the hit lands.\nThe Arbiter braces, then opens for 2.4 seconds after each attack.\nEsc returns."
+	var help = "Joystick or tap the ground to move. Tap an enemy to target. Steel and Firebrand also hit the nearest foe.\nTwo-finger drag, or hold Orbit and drag, turns the camera. Pinch zooms.\nSteel, Firebrand, Mend, Veilstep, and Draught are the right-hand buttons. Talk speaks or rests.\nSkills opens the skill list. Swordplay, Archery, Fire, Stealth, and Endurance rise when you use them. Gather silverleaf and ore, then craft at the camp forge.\nLeave red ground before a hit lands. The Arbiter opens for 2.4 seconds after each attack.\nLandscape is wider on a phone. Portrait stays playable." if touch_device else "Move with WASD or click the ground. Click an enemy or press Tab to target.\nArrow keys or middle mouse orbit the camera. Scroll zooms.\nSpace or 1 strikes with Steel. 2 casts Firebrand and raises suspicion.\n3 Mends. 4 Veilsteps through a marked strike. Q drinks a draught.\nE talks, gathers, crafts, or rests. K opens skills. Skills rise as you use them.\nLeave red ground before the hit lands.\nThe Arbiter braces, then opens for 2.4 seconds after each attack.\nEsc returns."
 	# Keep Back pinned. Long help text scrolls instead of pushing the button off a short or tall screen.
 	var footer = 64.0
 	var scroll = ScrollContainer.new()
@@ -180,11 +201,193 @@ func _show_help() -> void:
 	root.add_child(back)
 
 func _start_game() -> void:
+	_begin_session(false)
+
+const SKIN_COLORS := [
+	Color(0.93, 0.78, 0.64),
+	Color(0.78, 0.60, 0.46),
+	Color(0.58, 0.40, 0.30),
+	Color(0.38, 0.26, 0.20),
+]
+const HAIR_COLORS := [
+	Color(0.10, 0.08, 0.07),
+	Color(0.34, 0.20, 0.12),
+	Color(0.62, 0.42, 0.18),
+	Color(0.74, 0.72, 0.68),
+]
+const LOOK_CAPE := {
+	"hooded": Color(0.24, 0.26, 0.32),
+	"road": Color(0.28, 0.38, 0.48),
+	"ember": Color(0.46, 0.22, 0.14),
+}
+
+func _show_creation(rebuild_world := true) -> void:
+	creating = true
+	playing = false
+	if title_layer:
+		title_layer.queue_free()
+		title_layer = null
+	if rebuild_world or sim == null or world == null or not actors.has("ash"):
+		sim = SimScript.new()
+		sim.progress.look = draft_look.duplicate(true)
+		_build_world(false)
+		_dress_ash()
+		cam_yaw = -0.35
+		cam_pitch = 0.42
+		cam_dist = 6.4
+		_place_camera_now()
+	else:
+		sim.progress.look = draft_look.duplicate(true)
+		dressed_sig = ""
+		_dress_ash()
+	title_layer = CanvasLayer.new()
+	title_layer.layer = 6
+	add_child(title_layer)
+	var root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_layer.add_child(root)
+	var vp = get_viewport().get_visible_rect().size
+	var safe = safe_insets()
+	var w = min(360.0, vp.x - 20.0 - safe.w - safe.y)
+	var panel_x = 12.0 + safe.w
+	var panel_y = 12.0 + safe.x
+	var panel_h = vp.y - 24.0 - safe.x - safe.z
+	var portrait = vp.y > vp.x
+	if vp.x > 820.0:
+		panel_x = vp.x - w - 16.0 - safe.y
+	elif portrait:
+		# Portrait keeps the full figure above the choices, including cape and worn gear.
+		panel_y = vp.y * 0.48
+		panel_h = vp.y - panel_y - 12.0 - safe.z
+		w = vp.x - 24.0 - safe.w - safe.y
+	_hud_panel(root, Vector2(panel_x, panel_y), Vector2(w, panel_h))
+	root.add_child(_hud_text("Make your look", Vector2(panel_x + 16.0, panel_y + 8.0), 18 if portrait else 20))
+	var scroll = ScrollContainer.new()
+	scroll.position = Vector2(panel_x + 10.0, panel_y + (34.0 if portrait else 40.0))
+	scroll.size = Vector2(w - 20.0, panel_h - (96.0 if portrait else 104.0))
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(scroll)
+	var list = VBoxContainer.new()
+	list.custom_minimum_size = Vector2(scroll.size.x - 8.0, 0)
+	list.add_theme_constant_override("separation", 4 if portrait else 8)
+	scroll.add_child(list)
+	list.add_child(_label("Name", 13 if portrait else 14, Color(0.86, 0.78, 0.58)))
+	name_field = LineEdit.new()
+	name_field.text = str(draft_look.name)
+	name_field.max_length = 16
+	name_field.custom_minimum_size = Vector2(w - 48.0, 34 if portrait else 40)
+	name_field.text_changed.connect(func(value): draft_look.name = value.strip_edges() if value.strip_edges() != "" else "Ash")
+	list.add_child(name_field)
+	_creation_choices(list, "Body", ["slight", "even", "broad"], "body")
+	_creation_swatches(list, "Skin", SKIN_COLORS, "skin")
+	_creation_swatches(list, "Hair", HAIR_COLORS, "hair")
+	_creation_choices(list, "Hair style", ["crop", "tied", "loose", "hooded"], "hair_style")
+	_creation_choices(list, "Starting look", ["hooded", "road", "ember"], "starting_look")
+	var back = _button("Back", _leave_creation)
+	back.position = Vector2(panel_x + 12.0, panel_y + panel_h - 52.0)
+	back.custom_minimum_size = Vector2(110, 40)
+	back.size = Vector2(110, 40)
+	root.add_child(back)
+	var begin = _button("Begin", _begin_created)
+	begin.position = Vector2(panel_x + w - 138.0, panel_y + panel_h - 52.0)
+	begin.custom_minimum_size = Vector2(122, 40)
+	begin.size = Vector2(122, 40)
+	root.add_child(begin)
+	name_field.focus_entered.connect(_show_name_keyboard)
+	if rebuild_world:
+		name_field.call_deferred("grab_focus")
+
+func _show_name_keyboard() -> void:
+	if name_field == null:
+		return
+	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		DisplayServer.virtual_keyboard_show(name_field.text, name_field.get_global_rect())
+
+func _creation_choices(list: VBoxContainer, title: String, options: Array, key: String) -> void:
+	var portrait = get_viewport().get_visible_rect().size.y > get_viewport().get_visible_rect().size.x
+	list.add_child(_label(title, 13 if portrait else 14, Color(0.86, 0.78, 0.58)))
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	for option in options:
+		var choice = str(option)
+		var b = _button(choice.capitalize(), func(): _set_draft(key, choice))
+		b.custom_minimum_size = Vector2(70 if portrait else 78, 32 if portrait else 36)
+		b.add_theme_font_size_override("font_size", 14 if portrait else 18)
+		if str(draft_look[key]) == choice:
+			var picked = StyleBoxFlat.new()
+			picked.bg_color = Color(0.34, 0.24, 0.12, 0.98)
+			picked.border_color = Color(0.95, 0.86, 0.55)
+			picked.set_border_width_all(3)
+			picked.content_margin_left = 12
+			picked.content_margin_right = 12
+			b.add_theme_stylebox_override("normal", picked)
+			b.add_theme_stylebox_override("hover", picked)
+			b.add_theme_stylebox_override("pressed", picked)
+		row.add_child(b)
+	list.add_child(row)
+
+func _creation_swatches(list: VBoxContainer, title: String, colors: Array, key: String) -> void:
+	var portrait = get_viewport().get_visible_rect().size.y > get_viewport().get_visible_rect().size.x
+	list.add_child(_label(title, 13 if portrait else 14, Color(0.86, 0.78, 0.58)))
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for i in colors.size():
+		var idx = i
+		var b = Button.new()
+		b.custom_minimum_size = Vector2(40 if portrait else 44, 30 if portrait else 36)
+		b.focus_mode = Control.FOCUS_NONE
+		var sb = StyleBoxFlat.new()
+		sb.bg_color = colors[i]
+		sb.border_color = Color(0.95, 0.86, 0.55) if int(draft_look[key]) == i else Color(0.30, 0.24, 0.16)
+		sb.set_border_width_all(3)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("pressed", sb)
+		b.pressed.connect(func(): _set_draft(key, idx))
+		row.add_child(b)
+	list.add_child(row)
+
+func _set_draft(key: String, value) -> void:
+	draft_look[key] = value
+	if name_field:
+		draft_look.name = name_field.text.strip_edges() if name_field.text.strip_edges() != "" else "Ash"
+	_show_creation(false)
+
+func _leave_creation() -> void:
+	creating = false
+	_show_title()
+
+func _begin_created() -> void:
+	if name_field:
+		draft_look.name = name_field.text.strip_edges() if name_field.text.strip_edges() != "" else "Ash"
+	creating = false
+	_begin_session(false)
+	sim.progress.look = draft_look.duplicate(true)
+	sim.gear_dirty = true
+	_dress_ash()
+	_write_save()
+
+func _continue_game() -> void:
+	_begin_session(true)
+
+func _begin_session(load_save: bool) -> void:
 	if title_layer:
 		title_layer.queue_free()
 		title_layer = null
 	sim = SimScript.new()
+	if load_save:
+		sim.load_blob(ProgressScript.load_local())
+	else:
+		sim.progress.look = draft_look.duplicate(true)
 	playing = true
+	creating = false
+	skills_open = false
+	save_clock = 0.0
+	# Creation uses a close portrait frame. Gameplay returns to the camp camera.
+	cam_yaw = -0.72
+	cam_pitch = 0.50
+	cam_dist = 12.4
 	_build_world(false)
 	_build_hud()
 	_build_touch()
@@ -193,6 +396,13 @@ func _start_game() -> void:
 	tip_until_ms = Time.get_ticks_msec() + 8000
 	_unlock_audio()
 	_play("ui")
+	_write_save()
+
+func _write_save() -> void:
+	if sim == null:
+		return
+	sim.progress.save_local(sim.save_blob())
+	sim.dirty = false
 
 func _build_world(cinematic: bool) -> void:
 	if world:
@@ -262,6 +472,7 @@ func _build_world(cinematic: bool) -> void:
 	camera.near = 0.1
 	camera.far = 180.0
 	world.add_child(camera)
+	_fit_camera_aspect()
 	if cinematic:
 		_place_title_tableau()
 		camera.position = Vector3(-5.4, 3.8, 6.6)
@@ -372,6 +583,18 @@ func _instance_model(path: String, pos: Vector3, yaw := 0.0, scale := 1.0) -> No
 	world.add_child(node)
 	_use_vertex_colors(node)
 	return node
+
+func _tint_ore(node: Node, ember: bool) -> void:
+	if node is MeshInstance3D and node.mesh:
+		var mat = StandardMaterial3D.new()
+		mat.albedo_color = Color(0.86, 0.38, 0.16) if ember else Color(0.62, 0.48, 0.36)
+		mat.emission_enabled = true
+		mat.emission = Color(0.55, 0.18, 0.06) if ember else Color(0.28, 0.18, 0.10)
+		mat.emission_energy_multiplier = 0.45 if ember else 0.18
+		mat.roughness = 0.7
+		node.material_override = mat
+	for child in node.get_children():
+		_tint_ore(child, ember)
 
 func _use_vertex_colors(node: Node) -> void:
 	if node is MeshInstance3D and node.mesh:
@@ -611,6 +834,21 @@ func _add_embers(pos: Vector3) -> void:
 
 func _spawn_actors() -> void:
 	actors["ash"] = _make_actor("res://assets/models/ash.glb", sim.player.x, sim.player.z, 1.12)
+	dressed_sig = ""
+	_dress_ash()
+	arrow_mesh = MeshInstance3D.new()
+	var shaft = BoxMesh.new()
+	shaft.size = Vector3(0.08, 0.08, 0.95)
+	arrow_mesh.mesh = shaft
+	var arrow_mat = StandardMaterial3D.new()
+	arrow_mat.albedo_color = Color(0.92, 0.78, 0.38)
+	arrow_mat.emission_enabled = true
+	arrow_mat.emission = Color(0.72, 0.52, 0.18)
+	arrow_mat.emission_energy_multiplier = 0.7
+	arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	arrow_mesh.material_override = arrow_mat
+	arrow_mesh.visible = false
+	world.add_child(arrow_mesh)
 	for n in sim.npcs:
 		actors[n.id] = _make_actor("res://assets/models/%s.glb" % n.id, n.x, n.z, 1.12)
 		_nameplate(actors[n.id], n.name)
@@ -620,6 +858,7 @@ func _spawn_actors() -> void:
 		actors[e.id] = _make_actor(path, e.x, e.z, sc)
 		if e.type == "arbiter":
 			_nameplate(actors[e.id], "Arbiter of the Crossing", 3.15)
+	_spawn_trade_nodes()
 	click_marker = MeshInstance3D.new()
 	var torus = TorusMesh.new()
 	torus.inner_radius = 0.28
@@ -732,6 +971,175 @@ func _spawn_actors() -> void:
 	fire_was_active = false
 	fire_burst_life = 0.0
 
+func _spawn_trade_nodes() -> void:
+	for node in sim.nodes:
+		var marker = Node3D.new()
+		marker.position = Vector3(node.x, _height(node.x, node.z), node.z)
+		world.add_child(marker)
+		actors[node.id] = marker
+		if node.kind == "herb":
+			_instance_model("res://assets/models/bush.glb", marker.position, 0.4, 0.7)
+			var bloom = MeshInstance3D.new()
+			var ball = SphereMesh.new()
+			ball.radius = 0.16
+			ball.height = 0.28
+			bloom.mesh = ball
+			bloom.position = Vector3(0, 0.55, 0)
+			var bm = StandardMaterial3D.new()
+			bm.albedo_color = Color(0.42, 0.72, 0.38)
+			bm.emission_enabled = true
+			bm.emission = Color(0.28, 0.55, 0.22)
+			bm.emission_energy_multiplier = 0.6
+			bloom.material_override = bm
+			marker.add_child(bloom)
+		else:
+			var rock = _instance_model("res://assets/models/rock.glb", marker.position, 0.3, 1.15 if node.item == "ember_ore" else 0.95)
+			rock.name = "ore-" + str(node.id)
+			_tint_ore(rock, node.item == "ember_ore")
+		_nameplate(marker, str(node.name), 1.55)
+	var forge = Node3D.new()
+	forge.position = Vector3(sim.station.x, _height(sim.station.x, sim.station.z), sim.station.z)
+	world.add_child(forge)
+	actors["station"] = forge
+	_instance_model("res://assets/models/crate.glb", forge.position + Vector3(-0.6, 0, 0.2), 0.2)
+	var anvil = MeshInstance3D.new()
+	var block = BoxMesh.new()
+	block.size = Vector3(0.7, 0.38, 0.42)
+	anvil.mesh = block
+	anvil.position = Vector3(0.15, 0.28, 0)
+	var am = StandardMaterial3D.new()
+	am.albedo_color = Color(0.38, 0.36, 0.34)
+	am.metallic = 0.4
+	am.roughness = 0.55
+	anvil.material_override = am
+	forge.add_child(anvil)
+	_nameplate(forge, "Camp forge", 1.5)
+
+func _find_skel(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node
+	for child in node.get_children():
+		var found = _find_skel(child)
+		if found:
+			return found
+	return null
+
+func _gear_mat(color: Color, metal := 0.0) -> StandardMaterial3D:
+	var mat = StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.metallic = metal
+	mat.roughness = 0.55 if metal > 0.2 else 0.85
+	return mat
+
+func _attach_box(skel: Skeleton3D, bone: String, size: Vector3, offset: Vector3, color: Color, metal := 0.15) -> void:
+	var att = BoneAttachment3D.new()
+	att.bone_name = bone
+	att.name = "worn_gear"
+	skel.add_child(att)
+	var mi = MeshInstance3D.new()
+	var box = BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	mi.position = offset
+	mi.material_override = _gear_mat(color, metal)
+	att.add_child(mi)
+
+func _dress_ash() -> void:
+	if sim == null or not actors.has("ash"):
+		return
+	var look = sim.progress.look
+	var sig = "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [sim.progress.worn.weapon, sim.progress.worn.armor, sim.progress.worn.bow, sim.progress.style, look.body, look.skin, look.hair, look.hair_style, look.starting_look]
+	if sig == dressed_sig and not sim.gear_dirty:
+		return
+	dressed_sig = sig
+	sim.gear_dirty = false
+	var ash: Node3D = actors.ash
+	var skel = _find_skel(ash)
+	if skel == null:
+		return
+	for child in skel.get_children():
+		if str(child.name).begins_with("worn_gear"):
+			child.queue_free()
+	var weapon_mesh = skel.get_node_or_null("gear_weapon")
+	var tier_color = {
+		"worn": Color(0.55, 0.52, 0.46),
+		"scrap": Color(0.48, 0.46, 0.42),
+		"road": Color(0.62, 0.64, 0.68),
+		"ember": Color(0.86, 0.42, 0.18),
+	}
+	if weapon_mesh is MeshInstance3D:
+		weapon_mesh.visible = sim.progress.style != "ranged"
+		var wm = _gear_mat(tier_color.get(sim.progress.weapon_tier(), Color(0.55, 0.52, 0.46)), 0.35)
+		weapon_mesh.material_override = wm
+	var armor_tier = sim.progress.armor_tier()
+	if armor_tier != "worn":
+		var plate = tier_color.get(armor_tier, Color(0.5, 0.5, 0.5))
+		_attach_box(skel, "chest", Vector3(0.46, 0.38, 0.28), Vector3(0, 0.08, 0.02), plate, 0.45)
+		_attach_box(skel, "chest", Vector3(0.16, 0.12, 0.18), Vector3(0.28, 0.16, 0.0), plate.lightened(0.08), 0.4)
+		_attach_box(skel, "chest", Vector3(0.16, 0.12, 0.18), Vector3(-0.28, 0.16, 0.0), plate.lightened(0.08), 0.4)
+		if armor_tier == "ember" or armor_tier == "road":
+			_attach_box(skel, "head", Vector3(0.28, 0.16, 0.28), Vector3(0, 0.16, 0.0), plate, 0.5)
+	_apply_look(ash, skel)
+	if str(sim.progress.worn.bow) != "":
+		var bow_color = tier_color.get(str(sim.progress.gear(str(sim.progress.worn.bow)).get("tier", "worn")), Color(0.45, 0.32, 0.18))
+		# A readable stave, limbs, and string so the bow shows from the camp camera.
+		_attach_box(skel, "hand.L", Vector3(0.07, 1.05, 0.07), Vector3(0.16, -0.02, 0.10), Color(0.46, 0.30, 0.16), 0.05)
+		_attach_box(skel, "hand.L", Vector3(0.05, 0.05, 0.28), Vector3(0.16, 0.46, -0.02), bow_color, 0.15)
+		_attach_box(skel, "hand.L", Vector3(0.05, 0.05, 0.28), Vector3(0.16, -0.50, -0.02), bow_color, 0.15)
+		_attach_box(skel, "hand.L", Vector3(0.02, 0.92, 0.02), Vector3(0.16, -0.02, -0.16), Color(0.86, 0.80, 0.62), 0.0)
+
+func _tint_mesh(skel: Skeleton3D, mesh_name: String, color: Color) -> void:
+	var mesh = skel.get_node_or_null(mesh_name)
+	if mesh is MeshInstance3D:
+		var mat = _gear_mat(color, 0.0)
+		mat.vertex_color_use_as_albedo = false
+		mesh.material_override = mat
+
+func _apply_look(ash: Node3D, skel: Skeleton3D) -> void:
+	var look = sim.progress.look
+	var body = str(look.body)
+	var scale = 1.12
+	if body == "slight":
+		ash.scale = Vector3(scale * 0.92, scale * 0.96, scale * 0.92)
+	elif body == "broad":
+		ash.scale = Vector3(scale * 1.12, scale * 1.02, scale * 1.10)
+	else:
+		ash.scale = Vector3.ONE * scale
+	var skin_i = clamp(int(look.skin), 0, SKIN_COLORS.size() - 1)
+	var hair_i = clamp(int(look.hair), 0, HAIR_COLORS.size() - 1)
+	_tint_mesh(skel, "mesh_skin", SKIN_COLORS[skin_i])
+	var hair_style = str(look.hair_style)
+	var hooded = hair_style == "hooded"
+	var helm = skel.get_node_or_null("gear_helm")
+	var hair = skel.get_node_or_null("gear_hair")
+	if helm is MeshInstance3D:
+		helm.visible = hooded
+	if hair is MeshInstance3D:
+		hair.visible = not hooded
+		_tint_mesh(skel, "gear_hair", HAIR_COLORS[hair_i])
+	var cape = LOOK_CAPE.get(str(look.starting_look), Color(0.24, 0.26, 0.32))
+	_tint_mesh(skel, "gear_cape", cape)
+	if not hooded and hair_style == "tied":
+		_attach_box(skel, "head", Vector3(0.12, 0.12, 0.12), Vector3(0.0, 0.18, 0.12), HAIR_COLORS[hair_i], 0.0)
+	elif not hooded and hair_style == "loose":
+		_attach_box(skel, "head", Vector3(0.22, 0.28, 0.10), Vector3(0.0, -0.02, 0.14), HAIR_COLORS[hair_i], 0.0)
+
+func _sync_arrow() -> void:
+	if arrow_mesh == null or sim == null:
+		return
+	if sim.arrow_fx.is_empty():
+		arrow_mesh.visible = false
+		return
+	arrow_mesh.visible = true
+	var a = Vector3(sim.arrow_fx.x, _height(sim.arrow_fx.x, sim.arrow_fx.z) + 1.35, sim.arrow_fx.z)
+	var b = Vector3(sim.arrow_fx.tx, _height(sim.arrow_fx.tx, sim.arrow_fx.tz) + 1.0, sim.arrow_fx.tz)
+	var span = float(sim.arrow_fx.get("span", 0.28))
+	var t = clamp(1.0 - float(sim.arrow_fx.life) / max(span, 0.01), 0.0, 1.0)
+	var pos = a.lerp(b, t)
+	arrow_mesh.position = pos
+	if a.distance_to(b) > 0.05:
+		arrow_mesh.look_at(b, Vector3.UP)
+
 func _make_actor(path: String, x: float, z: float, scale: float) -> Node3D:
 	var node = _instance_model(path, Vector3(x, _height(x, z), z), 0.0, scale)
 	return node
@@ -739,10 +1147,11 @@ func _make_actor(path: String, x: float, z: float, scale: float) -> Node3D:
 func _nameplate(actor: Node3D, text: String, height := 2.25) -> void:
 	var lab = Label3D.new()
 	lab.text = text
-	lab.font_size = 28
+	lab.font_size = 42
+	lab.pixel_size = 0.007
 	lab.modulate = Color(0.95, 0.90, 0.78)
 	lab.outline_modulate = Color(0.05, 0.05, 0.05)
-	lab.outline_size = 8
+	lab.outline_size = 10
 	lab.position = Vector3(0, height, 0)
 	lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lab.no_depth_test = true
@@ -811,8 +1220,18 @@ func _process(dt: float) -> void:
 		fire_light.light_energy = 3.4 + sin(Time.get_ticks_msec() * 0.012) * 0.4
 	if mobile_fit:
 		_fit_display()
+	_fit_camera_aspect()
 	if not playing:
-		if camera and shot_mode == "title":
+		if creating and actors.has("ash"):
+			_place_actor(actors.ash, sim.player.x, sim.player.z, 0.35, "idle")
+			_dress_ash()
+			var vp = get_viewport().get_visible_rect().size
+			if vp.y > vp.x:
+				camera.position = Vector3(sim.player.x - 0.4, _height(sim.player.x, sim.player.z) + 1.9, sim.player.z + 6.2)
+				camera.look_at(Vector3(sim.player.x, _height(sim.player.x, sim.player.z) + 0.85, sim.player.z))
+			else:
+				_update_camera(dt)
+		elif camera and shot_mode == "title":
 			camera.position = Vector3(-5.4, 3.8, 6.6)
 			camera.look_at(Vector3(0.2, 1.15, 0.1))
 		_maybe_capture()
@@ -823,6 +1242,7 @@ func _process(dt: float) -> void:
 	if demo:
 		input = _demo_input()
 	sim.tick(dt, input)
+	_watch_skills(dt)
 	if shot_mode == "fire":
 		if sim.fire_fx.is_empty():
 			sim.player.energy = 80.0
@@ -839,7 +1259,7 @@ func _process(dt: float) -> void:
 	_finish_pending_talk()
 	_sync_overlay()
 	if touch_controls:
-		touch_controls.visible = touch_ui and playing and sim != null and sim.dialogue == "" and sim.mode == "playing"
+		touch_controls.visible = touch_ui and playing and sim != null and sim.dialogue == "" and sim.mode == "playing" and not skills_open and not sim.craft_open
 		if touch_controls.visible:
 			touch_controls.refresh()
 	_maybe_capture()
@@ -907,13 +1327,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_Q:
 				sim.cast("potion")
 			KEY_E:
-				var n = sim.nearby_interact()
-				if not n.is_empty():
-					sim.talk(n.id)
+				var acted = false
+				if pending_talk != "":
+					_finish_pending_talk()
+					acted = pending_talk == ""
+				if not acted:
+					var n = sim.nearby_interact()
+					if not n.is_empty():
+						sim.talk(n.id)
+						acted = true
+				if acted:
 					_play("ui")
 			KEY_TAB:
 				sim.cycle_target()
+			KEY_K:
+				_toggle_skills()
+			KEY_R:
+				_cycle_style()
 			KEY_ESCAPE:
+				if skills_open:
+					_toggle_skills()
+					return
+				if sim.craft_open:
+					sim.craft_open = false
+					_hud_sig = ""
+					return
+				_write_save()
 				playing = false
 				_show_title()
 			KEY_F:
@@ -936,7 +1375,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		cam_pitch = clamp(cam_pitch + event.relative.y * 0.006, 0.38, 0.92)
 
 func _click_world(screen: Vector2) -> void:
-	if sim == null or sim.mode != "playing" or sim.dialogue != "":
+	if sim == null or sim.mode != "playing" or sim.dialogue != "" or skills_open or sim.craft_open:
 		return
 	var from = camera.project_ray_origin(screen)
 	var dir = camera.project_ray_normal(screen)
@@ -956,9 +1395,10 @@ func _click_world(screen: Vector2) -> void:
 	if best_id != "":
 		sim.select_target(best_id)
 		return
-	# Tap a person to walk over, or to talk when already close.
+	# Tap a person, a gather node, or the forge. The closer hit wins, so Sable
+	# standing beside the scrap vein does not steal a click meant for the ore.
 	var npc_id := ""
-	var npc_t := 999.0
+	var npc_miss := 999.0
 	var npc_pos := Vector3.ZERO
 	for n in sim.npcs:
 		var npos = Vector3(n.x, _height(n.x, n.z) + 0.9, n.z)
@@ -967,11 +1407,27 @@ func _click_world(screen: Vector2) -> void:
 		if nt < 0.0:
 			continue
 		var nclosest = from + dir * nt
-		if nclosest.distance_to(npos) < 1.25 and nt < npc_t:
-			npc_t = nt
+		var nmiss = nclosest.distance_to(npos)
+		if nmiss < 1.25 and nmiss < npc_miss:
+			npc_miss = nmiss
 			npc_id = n.id
 			npc_pos = npos
-	if npc_id != "":
+	var spot_hit := {}
+	var spot_miss := 999.0
+	var spots: Array = sim.nodes.duplicate()
+	spots.append(sim.station)
+	for spot in spots:
+		var spos = Vector3(spot.x, _height(spot.x, spot.z) + 0.6, spot.z)
+		var sto = spos - from
+		var st = sto.dot(dir)
+		if st < 0.0:
+			continue
+		var sclosest = from + dir * st
+		var smiss = sclosest.distance_to(spos)
+		if smiss < 1.55 and smiss < spot_miss:
+			spot_miss = smiss
+			spot_hit = spot
+	if npc_id != "" and (spot_hit.is_empty() or npc_miss <= spot_miss):
 		var near = sim.nearby_interact()
 		if not near.is_empty() and near.id == npc_id:
 			sim.talk(npc_id)
@@ -980,6 +1436,16 @@ func _click_world(screen: Vector2) -> void:
 			sim.walk_to(npc_pos.x, npc_pos.z)
 			click_marker.visible = true
 			click_marker.position = Vector3(npc_pos.x, _height(npc_pos.x, npc_pos.z) + 0.05, npc_pos.z)
+		return
+	if not spot_hit.is_empty():
+		if sim.dist(sim.player.x, sim.player.z, float(spot_hit.x), float(spot_hit.z)) <= 2.6:
+			sim.talk(str(spot_hit.id))
+			_play("ui")
+		else:
+			sim.walk_to(float(spot_hit.x), float(spot_hit.z))
+			pending_talk = str(spot_hit.id)
+			click_marker.visible = true
+			click_marker.position = Vector3(spot_hit.x, _height(spot_hit.x, spot_hit.z) + 0.05, spot_hit.z)
 		return
 	if abs(dir.y) < 0.001:
 		return
@@ -1003,6 +1469,8 @@ func _click_world(screen: Vector2) -> void:
 
 func _sync_actors() -> void:
 	_place_actor(actors.ash, sim.player.x, sim.player.z, sim.player.face, "run" if sim.player.moving else ("dodge" if sim.player.dash > 0.0 else "idle"))
+	_dress_ash()
+	_sync_arrow()
 	for n in sim.npcs:
 		var face = atan2(0.0 - n.x, 0.0 - n.z)
 		_place_actor(actors[n.id], n.x, n.z, face, "idle")
@@ -1117,10 +1585,12 @@ func _cull_nameplates() -> void:
 	var top_band = 250.0 if stacked else 180.0
 	if vh < 520.0:
 		top_band = 220.0
+	# The middle of the camp view is open sky. Keep names there, including Rook.
+	var open_top = 250.0 if stacked else 112.0
 	var reserved: Array[Rect2] = [
 		Rect2(0, 0, min(320.0, vw * 0.48), top_band),
 		Rect2(max(0.0, vw - 348.0), 0, 348, top_band),
-		Rect2(vw * 0.5 - 200.0, 0, 400, top_band),
+		Rect2(vw * 0.5 - 120.0, 0, 240, open_top),
 		Rect2(0, vh - (250.0 if touch_ui else 210.0), vw, 250.0 if touch_ui else 210.0),
 	]
 	for id in actors.keys():
@@ -1128,15 +1598,19 @@ func _cull_nameplates() -> void:
 		if actor == null or not is_instance_valid(actor):
 			continue
 		for child in actor.get_children():
-			if not (child is Label3D) or not child.visible:
+			if not (child is Label3D):
 				continue
+			# Cull used to skip hidden labels, so a name that left the HUD band never came back.
+			child.visible = true
 			if camera.is_position_behind(child.global_position):
 				child.visible = false
 				continue
 			var sp = camera.unproject_position(child.global_position)
-			var box = Rect2(sp.x - 110.0, sp.y - 18.0, 220.0, 36.0)
-			# Keep names fully on screen. A label hanging off the edge is unreadable.
-			if box.position.x < 6.0 or box.end.x > vw - 6.0 or box.position.y < 6.0 or box.end.y > vh - 6.0:
+			# Phone labels are shorter on screen. A 220 px box hid every camp node name.
+			var half = 64.0 if vw < 700.0 else 96.0
+			var box = Rect2(sp.x - half, sp.y - 16.0, half * 2.0, 32.0)
+			# Keep the name center on screen. A little edge clip is still readable.
+			if sp.x < 18.0 or sp.x > vw - 18.0 or sp.y < 18.0 or sp.y > vh - 18.0:
 				child.visible = false
 				continue
 			for band in reserved:
@@ -1197,6 +1671,20 @@ func _sync_telegraph(e: Dictionary) -> void:
 	mat.set_shader_parameter("pulse", sim.time * 8.0)
 	mi.material_override = mat
 
+func _fit_camera_aspect() -> void:
+	# Portrait phones keep a narrow horizontal view with the default vertical FOV.
+	# Width-locked FOV keeps the camp forge, silverleaf, and ore on screen.
+	if camera == null:
+		return
+	var vp = get_viewport().get_visible_rect().size
+	# Creation keeps a close portrait frame so the figure and worn gear stay large.
+	if playing and vp.y > vp.x:
+		camera.keep_aspect = Camera3D.KEEP_WIDTH
+		camera.fov = 50.0
+	else:
+		camera.keep_aspect = Camera3D.KEEP_HEIGHT
+		camera.fov = 38.0
+
 func _camera_offset() -> Vector3:
 	var flat = cam_dist * cos(cam_pitch)
 	return Vector3(sin(cam_yaw) * flat, cam_dist * sin(cam_pitch), cos(cam_yaw) * flat)
@@ -1251,7 +1739,8 @@ func _hud_signature() -> String:
 		cds += "%.1f," % float(sim.cooldowns[id])
 	var vp = get_viewport().get_visible_rect().size
 	var tip = narrow_tip_visible()
-	return "%d|%d|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
+	# Join fields directly. A fixed % format string dropped new skill values and froze the HUD.
+	var parts: Array = [
 		int(ceil(sim.player.hp)),
 		int(sim.player.energy),
 		int(sim.heat),
@@ -1267,7 +1756,25 @@ func _hud_signature() -> String:
 		str(tip),
 		sim.dialogue,
 		sim.mode,
+		str(skills_open),
+		str(sim.craft_open),
+		str(sim.progress.count_item("silverleaf")),
+		str(sim.progress.count_item("scrap_ore")),
+		str(sim.progress.count_item("ember_ore")),
+		toast_text if Time.get_ticks_msec() < toast_until else "",
+		str(sim.progress.style),
+		str(sim.progress.worn.weapon),
+		str(sim.progress.worn.armor),
+		str(sim.progress.worn.bow),
+		str(sim.progress.look.name),
 	]
+	for skill_id in sim.progress.SKILLS + sim.progress.TRADES:
+		parts.append(str(sim.progress.level_of(skill_id)))
+		parts.append(str(sim.progress.xp_of(skill_id)))
+	var bits: PackedStringArray = []
+	for part in parts:
+		bits.append(str(part))
+	return "|".join(bits)
 
 func narrow_tip_visible() -> bool:
 	var vp = get_viewport().get_visible_rect().size
@@ -1294,7 +1801,7 @@ func _draw_hud() -> void:
 	if short:
 		status_w = min(status_w, 220.0)
 	_hud_panel(root, Vector2(left, top), Vector2(status_w, status_h))
-	root.add_child(_hud_text("Ash  ·  Lv %d" % sim.player.level, Vector2(left + 12, top + 4), 15 if short else 16))
+	root.add_child(_hud_text("%s  ·  Lv %d" % [str(sim.progress.look.name), sim.player.level], Vector2(left + 12, top + 4), 15 if short else 16))
 	root.add_child(_hud_text("Health  %d / %d" % [int(ceil(sim.player.hp)), int(sim.player.max_hp)], Vector2(left + 12, top + (22.0 if short else 28.0)), 13 if short else 14))
 	_bar(root, Vector2(left + 12, top + (40.0 if short else 48.0)), Vector2(status_w - 28, 8 if short else 10), sim.player.hp / sim.player.max_hp, Color(0.72, 0.28, 0.24))
 	root.add_child(_hud_text("Focus  %d / 80" % int(sim.player.energy), Vector2(left + 12, top + (52.0 if short else 62.0)), 13 if short else 14))
@@ -1369,7 +1876,12 @@ func _draw_hud() -> void:
 		root.add_child(cue_text)
 		cue_bottom = cy + cue_h
 	if not touch_ui:
-		var skills = [["1", "Steel"], ["2", "Firebrand"], ["3", "Mend"], ["4", "Veilstep"], ["Q", "Draught"]]
+		var strike = "Steel"
+		if sim.progress.style == "ranged":
+			strike = "Shot"
+		elif sim.progress.style == "fire":
+			strike = "Firebrand"
+		var skills = [["1", strike], ["2", "Firebrand"], ["3", "Mend"], ["4", "Veilstep"], ["Q", "Draught"]]
 		var icons: Texture2D = load("res://assets/textures/icons.png")
 		var slot = min(118.0, (vw - 16.0 - safe.w - safe.y) / float(skills.size()))
 		var bar_h = 92.0 if slot >= 100.0 else 58.0
@@ -1408,7 +1920,14 @@ func _draw_hud() -> void:
 				root.add_child(_hud_text("%.1f" % cd, Vector2(x + slot - 28.0, bar_y + 2), 11))
 	var near = sim.nearby_interact()
 	if not near.is_empty() and sim.dialogue == "" and not touch_ui:
-		var prompt = _hud_text("E  %s" % ("Rest at hearth" if near.id == "hearth" else "Speak to %s" % near.name), Vector2(left, vh - 148.0 - safe.z), 15)
+		var verb = "Speak to %s" % near.name
+		if near.id == "hearth":
+			verb = "Rest at hearth"
+		elif str(near.get("kind", "")) == "herb" or str(near.get("kind", "")) == "ore":
+			verb = "Gather %s" % near.name
+		elif str(near.id) == "station":
+			verb = "Use the camp forge"
+		var prompt = _hud_text("E  %s" % verb, Vector2(left, vh - 148.0 - safe.z), 15)
 		prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		prompt.custom_minimum_size = Vector2(vw - left - 12.0 - safe.y, 20)
 		root.add_child(prompt)
@@ -1422,6 +1941,9 @@ func _draw_hud() -> void:
 		ny = max(ny, cue_bottom + 8.0)
 	elif not cue.is_empty() or (not t.is_empty() and not t.dead):
 		ny = max(ny, cue_bottom + 8.0)
+	# Keep gather, rest, and level notices below the skill bar and the Skills button.
+	var skill_bottom = top + status_h + (22.0 if sim.heat >= 1.0 else 4.0) + 80.0
+	ny = max(ny, skill_bottom)
 	# Dialogue and the fallen or victory panel cover the lower screen.
 	var shown_notices = sim.notices if sim.dialogue == "" and sim.mode == "playing" else []
 	for n in shown_notices:
@@ -1439,6 +1961,203 @@ func _draw_hud() -> void:
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		root.add_child(note)
 		ny += 24
+	_draw_skill_chrome(root, left, top, status_w, status_h, vw, vh, safe, short)
+	if toast_text != "" and Time.get_ticks_msec() < toast_until:
+		var toast_w = min(360.0, vw - 32.0)
+		var toast = _hud_text(toast_text, Vector2((vw - toast_w) * 0.5, top + 8.0), 18)
+		toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		toast.custom_minimum_size = Vector2(toast_w, 28)
+		toast.add_theme_color_override("font_color", Color(0.98, 0.86, 0.42))
+		root.add_child(toast)
+	if skills_open:
+		_draw_skills_panel(root, vw, vh, safe)
+	if sim.craft_open:
+		_draw_craft_panel(root, vw, vh, safe)
+
+func _watch_skills(dt: float) -> void:
+	if sim == null:
+		return
+	if sim.progress.level_ups.size() > 0:
+		toast_text = str(sim.progress.level_ups.pop_front())
+		toast_until = Time.get_ticks_msec() + 2800
+		_hud_sig = ""
+		_play("ui")
+	save_clock += dt
+	if sim.dirty or save_clock >= 4.0:
+		save_clock = 0.0
+		_write_save()
+
+func _toggle_skills() -> void:
+	if sim == null or not playing:
+		return
+	skills_open = not skills_open
+	_hud_sig = ""
+	_play("ui")
+
+func _draw_skill_chrome(root: Control, left: float, top: float, status_w: float, status_h: float, vw: float, vh: float, safe: Vector4, short: bool) -> void:
+	var skill_id = "swordplay"
+	if sim.progress.style == "ranged":
+		skill_id = "archery"
+	elif sim.progress.style == "fire":
+		skill_id = "fire"
+	var skill_lv = sim.progress.level_of(skill_id)
+	var bar_y = top + status_h + (22.0 if sim.heat >= 1.0 else 4.0)
+	root.add_child(_hud_text("%s %d" % [sim.progress.SKILL_NAMES[skill_id], skill_lv], Vector2(left, bar_y), 12 if short else 13))
+	_bar(root, Vector2(left, bar_y + 18.0), Vector2(status_w, 12), sim.progress.ratio(skill_id), Color(0.96, 0.78, 0.32))
+	var skills_btn = _button("Skills", _toggle_skills)
+	skills_btn.custom_minimum_size = Vector2(92, 36)
+	skills_btn.size = Vector2(92, 36)
+	skills_btn.position = Vector2(left, bar_y + 34.0)
+	skills_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(skills_btn)
+	var style_btn = _button(str(sim.progress.style).capitalize(), _cycle_style)
+	style_btn.custom_minimum_size = Vector2(92, 36)
+	style_btn.size = Vector2(92, 36)
+	style_btn.position = Vector2(left + 100.0, bar_y + 34.0)
+	style_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(style_btn)
+
+func _cycle_style() -> void:
+	if sim == null:
+		return
+	var order = ["melee", "ranged", "fire"]
+	var idx = order.find(sim.progress.style)
+	for step in 3:
+		idx = (idx + 1) % 3
+		var next = order[idx]
+		if next == "ranged" and str(sim.progress.worn.bow) == "":
+			continue
+		sim.set_style(next)
+		_hud_sig = ""
+		_play("ui")
+		return
+	sim.notice("Take a bow from Sable to use the ranged style.")
+
+func _wear_piece(id: String) -> void:
+	if sim and sim.wear_gear(id):
+		_play("ui")
+	_hud_sig = ""
+
+func _draw_skills_panel(root: Control, vw: float, vh: float, safe: Vector4) -> void:
+	var dim = ColorRect.new()
+	dim.color = Color(0.04, 0.03, 0.03, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var w = min(420.0, vw - 24.0 - safe.w - safe.y)
+	var h = min(vh - 24.0 - safe.x - safe.z, 520.0)
+	var pos = Vector2((vw - w) * 0.5, max(safe.x + 12.0, (vh - h) * 0.5))
+	_hud_panel(root, pos, Vector2(w, h))
+	root.add_child(_hud_text("Skills", pos + Vector2(16, 12), 20))
+	var scroll = ScrollContainer.new()
+	scroll.position = pos + Vector2(12, 44)
+	scroll.size = Vector2(w - 24.0, h - 108.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(scroll)
+	var list = VBoxContainer.new()
+	list.custom_minimum_size = Vector2(scroll.size.x - 8.0, 0)
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	for id in sim.progress.SKILLS + sim.progress.TRADES:
+		var row = VBoxContainer.new()
+		var lv = sim.progress.level_of(id)
+		var need = sim.progress.xp_to_next(lv)
+		var label = "%s  %d" % [sim.progress.SKILL_NAMES[id], lv]
+		if need > 0:
+			label += "   %d / %d" % [sim.progress.xp_of(id), need]
+		else:
+			label += "   max"
+		row.add_child(_label(label, 15, Color(0.93, 0.88, 0.76)))
+		var track = ColorRect.new()
+		track.color = Color(0.12, 0.12, 0.13, 0.95)
+		track.custom_minimum_size = Vector2(w - 56.0, 10)
+		var fill = ColorRect.new()
+		fill.color = Color(0.78, 0.62, 0.32)
+		fill.size = Vector2((w - 56.0) * sim.progress.ratio(id), 10)
+		track.add_child(fill)
+		row.add_child(track)
+		list.add_child(row)
+	list.add_child(_label("Worn  %s · %s · %s" % [
+		sim.progress.gear(str(sim.progress.worn.weapon)).get("name", "Blade"),
+		sim.progress.gear(str(sim.progress.worn.armor)).get("name", "Cloth"),
+		sim.progress.gear(str(sim.progress.worn.bow)).get("name", "No bow") if str(sim.progress.worn.bow) != "" else "No bow",
+	], 13, Color(0.86, 0.78, 0.58)))
+	for gear_id in sim.progress.GEAR.keys():
+		var owned = gear_id == "worn_blade" or gear_id == "travel_cloth" or sim.progress.count_item(gear_id) > 0 or str(sim.progress.worn.weapon) == gear_id or str(sim.progress.worn.armor) == gear_id or str(sim.progress.worn.bow) == gear_id
+		if not owned:
+			continue
+		var piece = sim.progress.gear(gear_id)
+		var gid = str(gear_id)
+		var wear_btn = _button("Wear %s" % piece.name, func(): _wear_piece(gid))
+		wear_btn.custom_minimum_size = Vector2(w - 56.0, 36)
+		list.add_child(wear_btn)
+	var close = _button("Close", _toggle_skills)
+	close.position = Vector2(pos.x + w - 132.0, pos.y + h - 52.0)
+	close.custom_minimum_size = Vector2(116, 40)
+	close.size = Vector2(116, 40)
+	close.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(close)
+
+func _close_craft() -> void:
+	if sim:
+		sim.craft_open = false
+	_hud_sig = ""
+
+func _craft_recipe(recipe_id: String) -> void:
+	if sim and sim.craft(recipe_id):
+		_play("ui")
+	_hud_sig = ""
+
+func _draw_craft_panel(root: Control, vw: float, vh: float, safe: Vector4) -> void:
+	var dim = ColorRect.new()
+	dim.color = Color(0.04, 0.03, 0.03, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var w = min(460.0, vw - 24.0 - safe.w - safe.y)
+	var h = min(vh - 24.0 - safe.x - safe.z, 540.0)
+	var pos = Vector2((vw - w) * 0.5, max(safe.x + 12.0, (vh - h) * 0.5))
+	_hud_panel(root, pos, Vector2(w, h))
+	root.add_child(_hud_text("Camp forge", pos + Vector2(16, 10), 20))
+	var bag = "Silverleaf %d   Scrap %d   Ember %d" % [
+		sim.progress.count_item("silverleaf"),
+		sim.progress.count_item("scrap_ore"),
+		sim.progress.count_item("ember_ore"),
+	]
+	root.add_child(_hud_text(bag, pos + Vector2(16, 38), 13))
+	var scroll = ScrollContainer.new()
+	scroll.position = pos + Vector2(12, 64)
+	scroll.size = Vector2(w - 24.0, h - 128.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(scroll)
+	var list = VBoxContainer.new()
+	list.custom_minimum_size = Vector2(scroll.size.x - 8.0, 0)
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	for recipe in sim.progress.RECIPES:
+		var row = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var cost_bits: Array = []
+		for item in recipe.cost.keys():
+			cost_bits.append("%s %d" % [str(item).replace("_", " "), int(recipe.cost[item])])
+		var info = _label("%s\n%s %d · %s" % [recipe.name, sim.progress.SKILL_NAMES[recipe.trade], int(recipe.need), ", ".join(cost_bits)], 13, Color(0.93, 0.88, 0.76))
+		info.custom_minimum_size = Vector2(w - 150.0, 40)
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(info)
+		var rid = str(recipe.id)
+		var craft_btn = _button("Craft", func(): _craft_recipe(rid))
+		craft_btn.custom_minimum_size = Vector2(88, 40)
+		craft_btn.disabled = not sim.progress.can_craft(recipe)
+		row.add_child(craft_btn)
+		list.add_child(row)
+	var close = _button("Close", _close_craft)
+	close.position = Vector2(pos.x + w - 132.0, pos.y + h - 52.0)
+	close.custom_minimum_size = Vector2(116, 40)
+	close.size = Vector2(116, 40)
+	close.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(close)
 
 func _hud_panel(root: Control, pos: Vector2, size: Vector2) -> void:
 	var outer = ColorRect.new()
@@ -1468,7 +2187,7 @@ func _hud_text(text: String, pos: Vector2, size: int) -> Label:
 
 func _bar(root: Control, pos: Vector2, size: Vector2, ratio: float, color: Color) -> void:
 	var bg = ColorRect.new()
-	bg.color = Color(0.12, 0.12, 0.13, 0.9)
+	bg.color = Color(0.05, 0.04, 0.03, 0.96)
 	bg.position = pos
 	bg.size = size
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1628,7 +2347,7 @@ func _build_touch() -> void:
 
 func touch_cast(id: String) -> void:
 	_unlock_audio()
-	if sim == null or sim.dialogue != "":
+	if sim == null or sim.dialogue != "" or skills_open or sim.craft_open:
 		return
 	if id == "slash" or id == "fire":
 		if sim.target_id == "" or sim.enemy_by_id(sim.target_id).is_empty():
@@ -1660,13 +2379,33 @@ func touch_interact() -> void:
 		return
 	sim.notice("Move closer to talk or rest.")
 
+func _interactable_by_id(id: String) -> Dictionary:
+	if sim == null:
+		return {}
+	if id == "hearth":
+		return sim.hearth
+	if id == "station":
+		return sim.station
+	for n in sim.npcs:
+		if str(n.id) == id:
+			return n
+	for node in sim.nodes:
+		if str(node.id) == id:
+			return node
+	return {}
+
 func _finish_pending_talk() -> void:
 	if pending_talk == "" or sim == null or sim.dialogue != "" or sim.mode != "playing":
 		return
-	var n = sim.nearby_interact()
-	if not n.is_empty() and str(n.id) == pending_talk:
+	# Honor the clicked node even if a person stands a little closer.
+	var aim = _interactable_by_id(pending_talk)
+	if aim.is_empty():
 		pending_talk = ""
-		sim.talk(n.id)
+		return
+	if sim.dist(sim.player.x, sim.player.z, float(aim.x), float(aim.z)) <= 2.6:
+		var id = pending_talk
+		pending_talk = ""
+		sim.talk(id)
 		_play("ui")
 
 func _revive_player() -> void:

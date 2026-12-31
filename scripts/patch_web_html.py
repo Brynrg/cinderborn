@@ -72,9 +72,14 @@ boot = """
 			document.addEventListener('dblclick', block, { passive: false });
 			window.addEventListener('scroll', () => window.scrollTo(0, 0));
 			let askedFullscreen = false;
+			const typingNow = () => {
+				const active = document.activeElement;
+				return !!(active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable));
+			};
 			const unlock = () => {
 				const canvas = document.getElementById('canvas');
-				if (canvas) canvas.focus();
+				// Keep the canvas focused for play, but do not steal keys from the name field.
+				if (canvas && !typingNow()) canvas.focus();
 				const AC = window.AudioContext || window.webkitAudioContext;
 				if (AC) {
 					try {

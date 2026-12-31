@@ -155,6 +155,7 @@ def build_humanoid(kind: str):
     p = PALETTES[kind]
     s = p["scale"]
     meshes = []
+    skin_meshes = []
 
     torso = loft(
         "gear_body",
@@ -177,7 +178,7 @@ def build_humanoid(kind: str):
     meshes.append(_paint(hips, p["cloth"]))
 
     neck = limb("neck_mesh", (0, 0, 1.46 * s), (0, -0.01 * s, 1.56 * s), 0.065 * s, 0.06 * s, 6)
-    meshes.append(_paint(neck, p["skin"]))
+    (skin_meshes if kind == "ash" else meshes).append(_paint(neck, p["skin"]))
 
     head = loft(
         "head_mesh",
@@ -188,13 +189,14 @@ def build_humanoid(kind: str):
             ring(0, 0.0, 1.92 * s, 0.07 * s, 0.07 * s, 8),
         ],
     )
-    meshes.append(_paint(head, p["skin"]))
+    (skin_meshes if kind == "ash" else meshes).append(_paint(head, p["skin"]))
 
     for side, x in (("L", 0.07 * s), ("R", -0.07 * s)):
         eye = box(f"eye{side}", (0.045 * s, 0.022 * s, 0.032 * s), (x, -0.185 * s, 1.70 * s))
         meshes.append(_paint(eye, (0.10, 0.08, 0.07)))
     mouth = box("mouth", (0.06 * s, 0.016 * s, 0.014 * s), (0, -0.175 * s, 1.60 * s))
     meshes.append(_paint(mouth, (0.46, 0.26, 0.22)))
+    # Eyes stay on the body mesh so a skin tint cannot wash them out.
 
     for side, sign in (("L", 1.0), ("R", -1.0)):
         upper = limb(
@@ -222,8 +224,8 @@ def build_humanoid(kind: str):
             ],
         )
         meshes.append(_paint(upper, p["cloth"]))
-        meshes.append(_paint(fore, p["skin"]))
-        meshes.append(_paint(hand, p["skin"]))
+        (skin_meshes if kind == "ash" else meshes).append(_paint(fore, p["skin"]))
+        (skin_meshes if kind == "ash" else meshes).append(_paint(hand, p["skin"]))
 
     if p["ember"]:
         ember = loft(
@@ -236,7 +238,9 @@ def build_humanoid(kind: str):
         meshes.append(_paint(ember, (0.98, 0.52, 0.18)))
 
     # Join body pieces so the body gear slot is one mesh.
+    # Ash keeps skin separate so character creation can recolor it.
     body = _join_keep("gear_body", meshes)
+    skin = _join_keep("mesh_skin", skin_meshes) if skin_meshes else None
 
     leg_parts = []
     for side, sign in (("L", 1.0), ("R", -1.0)):
@@ -322,11 +326,23 @@ def build_humanoid(kind: str):
         weapon = _join_keep("gear_weapon", [blade, grip, guard])
 
     arm = make_armature(f"{kind}_rig", human_bones(s))
-    for mesh in (body, legs, helm, cape, weapon):
+    hair = None
+    if kind == "ash":
+        hair = loft(
+            "gear_hair",
+            [
+                ring(0, 0.02 * s, 1.74 * s, 0.19 * s, 0.17 * s, 8),
+                ring(0, 0.03 * s, 1.86 * s, 0.17 * s, 0.15 * s, 8),
+                ring(0, 0.02 * s, 1.98 * s, 0.06 * s, 0.06 * s, 8),
+            ],
+        )
+        _paint(hair, p["hair"])
+
+    for mesh in (body, skin, legs, helm, hair, cape, weapon):
         if mesh:
             bind_rigid(mesh, arm)
     animate_human(arm, s)
-    tris = _tri_count([body, legs, helm, cape, weapon])
+    tris = _tri_count([body, skin, legs, helm, hair, cape, weapon])
     print(kind, "tris", tris)
     return arm
 

@@ -41,10 +41,70 @@ const RECIPES := [
 	{"id": "scrap_blade", "name": "Scrap iron blade", "trade": "smithing", "need": 1, "cost": {"scrap_ore": 2}, "give": "scrap_blade"},
 	{"id": "scrap_mail", "name": "Scrap iron mail", "trade": "smithing", "need": 1, "cost": {"scrap_ore": 2}, "give": "scrap_mail"},
 	{"id": "road_bow", "name": "Road bow", "trade": "smithing", "need": 2, "cost": {"scrap_ore": 3}, "give": "road_bow"},
+	{"id": "road_blade", "name": "Road iron blade", "trade": "smithing", "need": 3, "cost": {"scrap_ore": 3}, "give": "road_blade"},
+	{"id": "road_mail", "name": "Road iron mail", "trade": "smithing", "need": 3, "cost": {"scrap_ore": 3}, "give": "road_mail"},
 	{"id": "ember_blade", "name": "Embersteel blade", "trade": "smithing", "need": 4, "cost": {"scrap_ore": 2, "ember_ore": 1}, "give": "ember_blade"},
 	{"id": "ember_mail", "name": "Embersteel mail", "trade": "smithing", "need": 4, "cost": {"scrap_ore": 3, "ember_ore": 1}, "give": "ember_mail"},
 	{"id": "ember_bow", "name": "Embersteel bow", "trade": "smithing", "need": 4, "cost": {"scrap_ore": 2, "ember_ore": 1}, "give": "ember_bow"},
 ]
+
+const GEAR := {
+	"worn_blade": {"name": "Worn blade", "slot": "weapon", "skill": "swordplay", "need": 1, "atk": 0.0, "tier": "worn"},
+	"scrap_blade": {"name": "Scrap iron blade", "slot": "weapon", "skill": "swordplay", "need": 1, "atk": 3.0, "tier": "scrap"},
+	"road_blade": {"name": "Road iron blade", "slot": "weapon", "skill": "swordplay", "need": 3, "atk": 5.0, "tier": "road"},
+	"ember_blade": {"name": "Embersteel blade", "slot": "weapon", "skill": "swordplay", "need": 4, "atk": 8.0, "tier": "ember"},
+	"ash_bow": {"name": "Camp bow", "slot": "bow", "skill": "archery", "need": 1, "atk": 1.0, "tier": "worn"},
+	"road_bow": {"name": "Road bow", "slot": "bow", "skill": "archery", "need": 2, "atk": 4.0, "tier": "road"},
+	"ember_bow": {"name": "Embersteel bow", "slot": "bow", "skill": "archery", "need": 4, "atk": 7.0, "tier": "ember"},
+	"travel_cloth": {"name": "Travel cloth", "slot": "armor", "skill": "endurance", "need": 1, "hp": 0.0, "guard": 0.0, "tier": "worn"},
+	"scrap_mail": {"name": "Scrap iron mail", "slot": "armor", "skill": "endurance", "need": 1, "hp": 10.0, "guard": 0.08, "tier": "scrap"},
+	"road_mail": {"name": "Road iron mail", "slot": "armor", "skill": "endurance", "need": 3, "hp": 16.0, "guard": 0.12, "tier": "road"},
+	"ember_mail": {"name": "Embersteel mail", "slot": "armor", "skill": "endurance", "need": 4, "hp": 24.0, "guard": 0.18, "tier": "ember"},
+}
+
+func gear(id: String) -> Dictionary:
+	if GEAR.has(id):
+		return GEAR[id]
+	return {}
+
+func weapon_bonus() -> float:
+	var piece = gear(str(worn.weapon))
+	return float(piece.get("atk", 0.0))
+
+func bow_bonus() -> float:
+	var piece = gear(str(worn.bow))
+	return float(piece.get("atk", 0.0))
+
+func armor_hp() -> float:
+	var piece = gear(str(worn.armor))
+	return float(piece.get("hp", 0.0))
+
+func armor_guard() -> float:
+	var piece = gear(str(worn.armor))
+	return float(piece.get("guard", 0.0))
+
+func armor_tier() -> String:
+	var piece = gear(str(worn.armor))
+	return str(piece.get("tier", "worn"))
+
+func weapon_tier() -> String:
+	var piece = gear(str(worn.weapon))
+	return str(piece.get("tier", "worn"))
+
+func can_wear(id: String) -> bool:
+	var piece = gear(id)
+	if piece.is_empty():
+		return false
+	return level_of(str(piece.skill)) >= int(piece.need)
+
+func wear(id: String) -> bool:
+	if not can_wear(id):
+		return false
+	if id != "worn_blade" and id != "travel_cloth" and id != "ash_bow" and count_item(id) <= 0 and str(worn.weapon) != id and str(worn.armor) != id and str(worn.bow) != id:
+		return false
+	var slot = str(gear(id).slot)
+	worn[slot] = id
+	return true
 
 func can_craft(recipe: Dictionary) -> bool:
 	if level_of(str(recipe.trade)) < int(recipe.need):

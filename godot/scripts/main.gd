@@ -55,6 +55,8 @@ var skills_open := false
 var save_clock := 0.0
 var toast_text := ""
 var toast_until := 0
+var arrow_mesh: MeshInstance3D
+var dressed_sig := ""
 
 func _ready() -> void:
 	_parse_args()
@@ -636,6 +638,17 @@ func _add_embers(pos: Vector3) -> void:
 
 func _spawn_actors() -> void:
 	actors["ash"] = _make_actor("res://assets/models/ash.glb", sim.player.x, sim.player.z, 1.12)
+	dressed_sig = ""
+	_dress_ash()
+	arrow_mesh = MeshInstance3D.new()
+	var shaft = BoxMesh.new()
+	shaft.size = Vector3(0.04, 0.04, 0.7)
+	arrow_mesh.mesh = shaft
+	var arrow_mat = StandardMaterial3D.new()
+	arrow_mat.albedo_color = Color(0.72, 0.58, 0.32)
+	arrow_mesh.material_override = arrow_mat
+	arrow_mesh.visible = false
+	world.add_child(arrow_mesh)
 	for n in sim.npcs:
 		actors[n.id] = _make_actor("res://assets/models/%s.glb" % n.id, n.x, n.z, 1.12)
 		_nameplate(actors[n.id], n.name)
@@ -800,6 +813,91 @@ func _spawn_trade_nodes() -> void:
 	anvil.material_override = am
 	forge.add_child(anvil)
 	_nameplate(forge, "Camp forge", 1.5)
+
+func _find_skel(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node
+	for child in node.get_children():
+		var found = _find_skel(child)
+		if found:
+			return found
+	return null
+
+func _gear_mat(color: Color, metal := 0.0) -> StandardMaterial3D:
+	var mat = StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.metallic = metal
+	mat.roughness = 0.55 if metal > 0.2 else 0.85
+	return mat
+
+func _attach_box(skel: Skeleton3D, bone: String, size: Vector3, offset: Vector3, color: Color, metal := 0.15) -> void:
+	var att = BoneAttachment3D.new()
+	att.bone_name = bone
+	att.name = "worn_gear"
+	skel.add_child(att)
+	var mi = MeshInstance3D.new()
+	var box = BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	mi.position = offset
+	mi.material_override = _gear_mat(color, metal)
+	att.add_child(mi)
+
+func _dress_ash() -> void:
+	if sim == null or not actors.has("ash"):
+		return
+	var sig = "%s|%s|%s|%s" % [sim.progress.worn.weapon, sim.progress.worn.armor, sim.progress.worn.bow, sim.progress.style]
+	if sig == dressed_sig and not sim.gear_dirty:
+		return
+	dressed_sig = sig
+	sim.gear_dirty = false
+	var ash: Node3D = actors.ash
+	var skel = _find_skel(ash)
+	if skel == null:
+		return
+	for child in skel.get_children():
+		if str(child.name).begins_with("worn_gear"):
+			child.queue_free()
+	var weapon_mesh = skel.get_node_or_null("gear_weapon")
+	var tier_color = {
+		"worn": Color(0.55, 0.52, 0.46),
+		"scrap": Color(0.48, 0.46, 0.42),
+		"road": Color(0.62, 0.64, 0.68),
+		"ember": Color(0.86, 0.42, 0.18),
+	}
+	if weapon_mesh is MeshInstance3D:
+		weapon_mesh.visible = sim.progress.style != "ranged"
+		var wm = _gear_mat(tier_color.get(sim.progress.weapon_tier(), Color(0.55, 0.52, 0.46)), 0.35)
+		weapon_mesh.material_override = wm
+	var armor_tier = sim.progress.armor_tier()
+	if armor_tier != "worn":
+		var plate = tier_color.get(armor_tier, Color(0.5, 0.5, 0.5))
+		_attach_box(skel, "chest", Vector3(0.46, 0.38, 0.28), Vector3(0, 0.08, 0.02), plate, 0.45)
+		_attach_box(skel, "chest", Vector3(0.16, 0.12, 0.18), Vector3(0.28, 0.16, 0.0), plate.lightened(0.08), 0.4)
+		_attach_box(skel, "chest", Vector3(0.16, 0.12, 0.18), Vector3(-0.28, 0.16, 0.0), plate.lightened(0.08), 0.4)
+		if armor_tier == "ember" or armor_tier == "road":
+			_attach_box(skel, "head", Vector3(0.28, 0.16, 0.28), Vector3(0, 0.16, 0.0), plate, 0.5)
+	if sim.progress.style == "ranged" and str(sim.progress.worn.bow) != "":
+		var bow_color = tier_color.get(str(sim.progress.gear(str(sim.progress.worn.bow)).get("tier", "worn")), Color(0.45, 0.32, 0.18))
+		_attach_box(skel, "hand.L", Vector3(0.05, 0.72, 0.05), Vector3(0.0, -0.1, 0.0), Color(0.42, 0.28, 0.16), 0.05)
+		_attach_box(skel, "hand.L", Vector3(0.04, 0.04, 0.22), Vector3(0.0, 0.22, -0.08), bow_color, 0.2)
+		_attach_box(skel, "hand.L", Vector3(0.04, 0.04, 0.22), Vector3(0.0, -0.42, -0.08), bow_color, 0.2)
+
+func _sync_arrow() -> void:
+	if arrow_mesh == null or sim == null:
+		return
+	if sim.arrow_fx.is_empty():
+		arrow_mesh.visible = false
+		return
+	arrow_mesh.visible = true
+	var a = Vector3(sim.arrow_fx.x, _height(sim.arrow_fx.x, sim.arrow_fx.z) + 1.35, sim.arrow_fx.z)
+	var b = Vector3(sim.arrow_fx.tx, _height(sim.arrow_fx.tx, sim.arrow_fx.tz) + 1.0, sim.arrow_fx.tz)
+	var span = float(sim.arrow_fx.get("span", 0.28))
+	var t = clamp(1.0 - float(sim.arrow_fx.life) / max(span, 0.01), 0.0, 1.0)
+	var pos = a.lerp(b, t)
+	arrow_mesh.position = pos
+	if a.distance_to(b) > 0.05:
+		arrow_mesh.look_at(b, Vector3.UP)
 
 func _make_actor(path: String, x: float, z: float, scale: float) -> Node3D:
 	var node = _instance_model(path, Vector3(x, _height(x, z), z), 0.0, scale)
@@ -985,6 +1083,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				sim.cycle_target()
 			KEY_K:
 				_toggle_skills()
+			KEY_R:
+				_cycle_style()
 			KEY_ESCAPE:
 				if skills_open:
 					_toggle_skills()
@@ -1103,6 +1203,8 @@ func _click_world(screen: Vector2) -> void:
 
 func _sync_actors() -> void:
 	_place_actor(actors.ash, sim.player.x, sim.player.z, sim.player.face, "run" if sim.player.moving else ("dodge" if sim.player.dash > 0.0 else "idle"))
+	_dress_ash()
+	_sync_arrow()
 	for n in sim.npcs:
 		var face = atan2(0.0 - n.x, 0.0 - n.z)
 		_place_actor(actors[n.id], n.x, n.z, face, "idle")
@@ -1476,7 +1578,12 @@ func _draw_hud() -> void:
 		root.add_child(cue_text)
 		cue_bottom = cy + cue_h
 	if not touch_ui:
-		var skills = [["1", "Steel"], ["2", "Firebrand"], ["3", "Mend"], ["4", "Veilstep"], ["Q", "Draught"]]
+		var strike = "Steel"
+		if sim.progress.style == "ranged":
+			strike = "Shot"
+		elif sim.progress.style == "fire":
+			strike = "Firebrand"
+		var skills = [["1", strike], ["2", "Firebrand"], ["3", "Mend"], ["4", "Veilstep"], ["Q", "Draught"]]
 		var icons: Texture2D = load("res://assets/textures/icons.png")
 		var slot = min(118.0, (vw - 16.0 - safe.w - safe.y) / float(skills.size()))
 		var bar_h = 92.0 if slot >= 100.0 else 58.0
@@ -1597,6 +1704,33 @@ func _draw_skill_chrome(root: Control, left: float, top: float, status_w: float,
 	skills_btn.position = Vector2(left, bar_y + 28.0)
 	skills_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(skills_btn)
+	var style_btn = _button(str(sim.progress.style).capitalize(), _cycle_style)
+	style_btn.custom_minimum_size = Vector2(92, 36)
+	style_btn.size = Vector2(92, 36)
+	style_btn.position = Vector2(left + 100.0, bar_y + 28.0)
+	style_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(style_btn)
+
+func _cycle_style() -> void:
+	if sim == null:
+		return
+	var order = ["melee", "ranged", "fire"]
+	var idx = order.find(sim.progress.style)
+	for step in 3:
+		idx = (idx + 1) % 3
+		var next = order[idx]
+		if next == "ranged" and str(sim.progress.worn.bow) == "":
+			continue
+		sim.set_style(next)
+		_hud_sig = ""
+		_play("ui")
+		return
+	sim.notice("Take a bow from Sable to use the ranged style.")
+
+func _wear_piece(id: String) -> void:
+	if sim and sim.wear_gear(id):
+		_play("ui")
+	_hud_sig = ""
 
 func _draw_skills_panel(root: Control, vw: float, vh: float, safe: Vector4) -> void:
 	var dim = ColorRect.new()
@@ -1638,6 +1772,20 @@ func _draw_skills_panel(root: Control, vw: float, vh: float, safe: Vector4) -> v
 		track.add_child(fill)
 		row.add_child(track)
 		list.add_child(row)
+	list.add_child(_label("Worn  %s · %s · %s" % [
+		sim.progress.gear(str(sim.progress.worn.weapon)).get("name", "Blade"),
+		sim.progress.gear(str(sim.progress.worn.armor)).get("name", "Cloth"),
+		sim.progress.gear(str(sim.progress.worn.bow)).get("name", "No bow") if str(sim.progress.worn.bow) != "" else "No bow",
+	], 13, Color(0.86, 0.78, 0.58)))
+	for gear_id in sim.progress.GEAR.keys():
+		var owned = gear_id == "worn_blade" or gear_id == "travel_cloth" or sim.progress.count_item(gear_id) > 0 or str(sim.progress.worn.weapon) == gear_id or str(sim.progress.worn.armor) == gear_id or str(sim.progress.worn.bow) == gear_id
+		if not owned:
+			continue
+		var piece = sim.progress.gear(gear_id)
+		var gid = str(gear_id)
+		var wear_btn = _button("Wear %s" % piece.name, func(): _wear_piece(gid))
+		wear_btn.custom_minimum_size = Vector2(w - 56.0, 36)
+		list.add_child(wear_btn)
 	var close = _button("Close", _toggle_skills)
 	close.position = Vector2(pos.x + w - 132.0, pos.y + h - 52.0)
 	close.custom_minimum_size = Vector2(116, 40)

@@ -6,11 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:live": "bash scripts/build_live.sh",
     "preview": "vite preview",
     "typecheck": "node scripts/check-syntax.mjs",
     "lint:paths": "node scripts/check-relative-paths.mjs",
     "test": "npm run test:rules && playwright test",
-    "deploy:portal": "npm run build && node scripts/deploy-portal.mjs",
+    "deploy:portal": "npm run build:live && node scripts/deploy-portal.mjs",
     "test:rules": "node --test src/trial/*.test.js src/rpg/*.test.js"
   },
   "devDependencies": {

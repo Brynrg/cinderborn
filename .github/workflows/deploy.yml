@@ -40,7 +40,7 @@ jobs:
     uses: Brynrg/speedrungames/.github/workflows/deploy-game.yml@main
     with:
       slug: ${{ needs.meta.outputs.slug }}
-      build-command: npm run build
+      build-command: npm run build:live
       dist-dir: dist
       status: live
     secrets:

@@ -57,6 +57,16 @@ var toast_text := ""
 var toast_until := 0
 var arrow_mesh: MeshInstance3D
 var dressed_sig := ""
+var creating := false
+var draft_look := {
+	"name": "Ash",
+	"body": "even",
+	"skin": 1,
+	"hair": 0,
+	"hair_style": "crop",
+	"starting_look": "hooded",
+}
+var name_field: LineEdit
 
 func _ready() -> void:
 	_parse_args()
@@ -71,7 +81,7 @@ func _ready() -> void:
 	_build_audio()
 	_show_title()
 	if shot_mode != "" or demo:
-		_start_game()
+		_begin_session(false)
 		_apply_shot_setup()
 
 func _parse_args() -> void:
@@ -85,6 +95,7 @@ func _parse_args() -> void:
 
 func _show_title() -> void:
 	playing = false
+	creating = false
 	if title_layer:
 		title_layer.queue_free()
 		title_layer = null
@@ -126,7 +137,7 @@ func _show_title() -> void:
 	box.add_child(eyebrow)
 	box.add_child(title)
 	box.add_child(sub)
-	var entries = [["New Game", _start_game], ["How to Play", _show_help], ["Classic version", _open_classic]]
+	var entries = [["New Game", _show_creation], ["How to Play", _show_help], ["Classic version", _open_classic]]
 	if ProgressScript.has_save():
 		entries.insert(0, ["Continue", _continue_game])
 	for pair in entries:
@@ -192,6 +203,137 @@ func _show_help() -> void:
 func _start_game() -> void:
 	_begin_session(false)
 
+const SKIN_COLORS := [
+	Color(0.93, 0.78, 0.64),
+	Color(0.78, 0.60, 0.46),
+	Color(0.58, 0.40, 0.30),
+	Color(0.38, 0.26, 0.20),
+]
+const HAIR_COLORS := [
+	Color(0.10, 0.08, 0.07),
+	Color(0.34, 0.20, 0.12),
+	Color(0.62, 0.42, 0.18),
+	Color(0.74, 0.72, 0.68),
+]
+const LOOK_CAPE := {
+	"hooded": Color(0.24, 0.26, 0.32),
+	"road": Color(0.28, 0.38, 0.48),
+	"ember": Color(0.46, 0.22, 0.14),
+}
+
+func _show_creation() -> void:
+	creating = true
+	playing = false
+	if title_layer:
+		title_layer.queue_free()
+		title_layer = null
+	sim = SimScript.new()
+	sim.progress.look = draft_look.duplicate(true)
+	_build_world(false)
+	_dress_ash()
+	cam_yaw = -0.35
+	cam_pitch = 0.42
+	cam_dist = 6.4
+	_place_camera_now()
+	title_layer = CanvasLayer.new()
+	title_layer.layer = 6
+	add_child(title_layer)
+	var root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_layer.add_child(root)
+	var vp = get_viewport().get_visible_rect().size
+	var safe = safe_insets()
+	var w = min(360.0, vp.x - 20.0 - safe.w - safe.y)
+	var panel_x = 12.0 + safe.w
+	if vp.x > 820.0:
+		panel_x = vp.x - w - 16.0 - safe.y
+	var panel_h = vp.y - 24.0 - safe.x - safe.z
+	_hud_panel(root, Vector2(panel_x, 12.0 + safe.x), Vector2(w, panel_h))
+	root.add_child(_hud_text("Make your look", Vector2(panel_x + 16.0, 20.0 + safe.x), 20))
+	var scroll = ScrollContainer.new()
+	scroll.position = Vector2(panel_x + 10.0, 52.0 + safe.x)
+	scroll.size = Vector2(w - 20.0, panel_h - 116.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(scroll)
+	var list = VBoxContainer.new()
+	list.custom_minimum_size = Vector2(scroll.size.x - 8.0, 0)
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	list.add_child(_label("Name", 14, Color(0.86, 0.78, 0.58)))
+	name_field = LineEdit.new()
+	name_field.text = str(draft_look.name)
+	name_field.max_length = 16
+	name_field.custom_minimum_size = Vector2(w - 48.0, 40)
+	name_field.text_changed.connect(func(value): draft_look.name = value.strip_edges() if value.strip_edges() != "" else "Ash")
+	list.add_child(name_field)
+	_creation_choices(list, "Body", ["slight", "even", "broad"], "body")
+	_creation_swatches(list, "Skin", SKIN_COLORS, "skin")
+	_creation_swatches(list, "Hair", HAIR_COLORS, "hair")
+	_creation_choices(list, "Hair style", ["crop", "tied", "loose", "hooded"], "hair_style")
+	_creation_choices(list, "Starting look", ["hooded", "road", "ember"], "starting_look")
+	var back = _button("Back", _leave_creation)
+	back.position = Vector2(panel_x + 12.0, 12.0 + safe.x + panel_h - 52.0)
+	back.custom_minimum_size = Vector2(110, 40)
+	back.size = Vector2(110, 40)
+	root.add_child(back)
+	var begin = _button("Begin", _begin_created)
+	begin.position = Vector2(panel_x + w - 138.0, 12.0 + safe.x + panel_h - 52.0)
+	begin.custom_minimum_size = Vector2(122, 40)
+	begin.size = Vector2(122, 40)
+	root.add_child(begin)
+
+func _creation_choices(list: VBoxContainer, title: String, options: Array, key: String) -> void:
+	list.add_child(_label(title, 14, Color(0.86, 0.78, 0.58)))
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	for option in options:
+		var choice = str(option)
+		var b = _button(choice.capitalize(), func(): _set_draft(key, choice))
+		b.custom_minimum_size = Vector2(78, 36)
+		row.add_child(b)
+	list.add_child(row)
+
+func _creation_swatches(list: VBoxContainer, title: String, colors: Array, key: String) -> void:
+	list.add_child(_label(title, 14, Color(0.86, 0.78, 0.58)))
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for i in colors.size():
+		var idx = i
+		var b = Button.new()
+		b.custom_minimum_size = Vector2(44, 36)
+		b.focus_mode = Control.FOCUS_NONE
+		var sb = StyleBoxFlat.new()
+		sb.bg_color = colors[i]
+		sb.border_color = Color(0.95, 0.86, 0.55) if int(draft_look[key]) == i else Color(0.30, 0.24, 0.16)
+		sb.set_border_width_all(3)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("pressed", sb)
+		b.pressed.connect(func(): _set_draft(key, idx))
+		row.add_child(b)
+	list.add_child(row)
+
+func _set_draft(key: String, value) -> void:
+	draft_look[key] = value
+	if name_field:
+		draft_look.name = name_field.text.strip_edges() if name_field.text.strip_edges() != "" else "Ash"
+	_show_creation()
+
+func _leave_creation() -> void:
+	creating = false
+	_show_title()
+
+func _begin_created() -> void:
+	if name_field:
+		draft_look.name = name_field.text.strip_edges() if name_field.text.strip_edges() != "" else "Ash"
+	creating = false
+	_begin_session(false)
+	sim.progress.look = draft_look.duplicate(true)
+	sim.gear_dirty = true
+	_dress_ash()
+	_write_save()
+
 func _continue_game() -> void:
 	_begin_session(true)
 
@@ -202,7 +344,10 @@ func _begin_session(load_save: bool) -> void:
 	sim = SimScript.new()
 	if load_save:
 		sim.load_blob(ProgressScript.load_local())
+	else:
+		sim.progress.look = draft_look.duplicate(true)
 	playing = true
+	creating = false
 	skills_open = false
 	save_clock = 0.0
 	_build_world(false)
@@ -846,7 +991,8 @@ func _attach_box(skel: Skeleton3D, bone: String, size: Vector3, offset: Vector3,
 func _dress_ash() -> void:
 	if sim == null or not actors.has("ash"):
 		return
-	var sig = "%s|%s|%s|%s" % [sim.progress.worn.weapon, sim.progress.worn.armor, sim.progress.worn.bow, sim.progress.style]
+	var look = sim.progress.look
+	var sig = "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [sim.progress.worn.weapon, sim.progress.worn.armor, sim.progress.worn.bow, sim.progress.style, look.body, look.skin, look.hair, look.hair_style, look.starting_look]
 	if sig == dressed_sig and not sim.gear_dirty:
 		return
 	dressed_sig = sig
@@ -877,11 +1023,48 @@ func _dress_ash() -> void:
 		_attach_box(skel, "chest", Vector3(0.16, 0.12, 0.18), Vector3(-0.28, 0.16, 0.0), plate.lightened(0.08), 0.4)
 		if armor_tier == "ember" or armor_tier == "road":
 			_attach_box(skel, "head", Vector3(0.28, 0.16, 0.28), Vector3(0, 0.16, 0.0), plate, 0.5)
+	_apply_look(ash, skel)
 	if sim.progress.style == "ranged" and str(sim.progress.worn.bow) != "":
 		var bow_color = tier_color.get(str(sim.progress.gear(str(sim.progress.worn.bow)).get("tier", "worn")), Color(0.45, 0.32, 0.18))
 		_attach_box(skel, "hand.L", Vector3(0.05, 0.72, 0.05), Vector3(0.0, -0.1, 0.0), Color(0.42, 0.28, 0.16), 0.05)
 		_attach_box(skel, "hand.L", Vector3(0.04, 0.04, 0.22), Vector3(0.0, 0.22, -0.08), bow_color, 0.2)
 		_attach_box(skel, "hand.L", Vector3(0.04, 0.04, 0.22), Vector3(0.0, -0.42, -0.08), bow_color, 0.2)
+
+func _tint_mesh(skel: Skeleton3D, mesh_name: String, color: Color) -> void:
+	var mesh = skel.get_node_or_null(mesh_name)
+	if mesh is MeshInstance3D:
+		var mat = _gear_mat(color, 0.0)
+		mat.vertex_color_use_as_albedo = false
+		mesh.material_override = mat
+
+func _apply_look(ash: Node3D, skel: Skeleton3D) -> void:
+	var look = sim.progress.look
+	var body = str(look.body)
+	var scale = 1.12
+	if body == "slight":
+		ash.scale = Vector3(scale * 0.92, scale * 0.96, scale * 0.92)
+	elif body == "broad":
+		ash.scale = Vector3(scale * 1.12, scale * 1.02, scale * 1.10)
+	else:
+		ash.scale = Vector3.ONE * scale
+	var skin_i = clamp(int(look.skin), 0, SKIN_COLORS.size() - 1)
+	var hair_i = clamp(int(look.hair), 0, HAIR_COLORS.size() - 1)
+	_tint_mesh(skel, "mesh_skin", SKIN_COLORS[skin_i])
+	var hair_style = str(look.hair_style)
+	var hooded = hair_style == "hooded" or str(look.starting_look) == "hooded"
+	var helm = skel.get_node_or_null("gear_helm")
+	var hair = skel.get_node_or_null("gear_hair")
+	if helm is MeshInstance3D:
+		helm.visible = hooded
+	if hair is MeshInstance3D:
+		hair.visible = not hooded
+		_tint_mesh(skel, "gear_hair", HAIR_COLORS[hair_i])
+	var cape = LOOK_CAPE.get(str(look.starting_look), Color(0.24, 0.26, 0.32))
+	_tint_mesh(skel, "gear_cape", cape)
+	if not hooded and hair_style == "tied":
+		_attach_box(skel, "head", Vector3(0.12, 0.12, 0.12), Vector3(0.0, 0.18, 0.12), HAIR_COLORS[hair_i], 0.0)
+	elif not hooded and hair_style == "loose":
+		_attach_box(skel, "head", Vector3(0.22, 0.28, 0.10), Vector3(0.0, -0.02, 0.14), HAIR_COLORS[hair_i], 0.0)
 
 func _sync_arrow() -> void:
 	if arrow_mesh == null or sim == null:
@@ -979,7 +1162,11 @@ func _process(dt: float) -> void:
 	if mobile_fit:
 		_fit_display()
 	if not playing:
-		if camera and shot_mode == "title":
+		if creating and actors.has("ash"):
+			_place_actor(actors.ash, sim.player.x, sim.player.z, 0.4, "idle")
+			_dress_ash()
+			_update_camera(dt)
+		elif camera and shot_mode == "title":
 			camera.position = Vector3(-5.4, 3.8, 6.6)
 			camera.look_at(Vector3(0.2, 1.15, 0.1))
 		_maybe_capture()

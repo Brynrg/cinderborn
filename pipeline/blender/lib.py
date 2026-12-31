@@ -234,6 +234,107 @@ def push_nla(arm_obj, action_name):
     ad.action = None
 
 
+def paint_faces(obj, color, variation=0.07) -> None:
+    """Flat per-face vertex colors. No texture maps."""
+    mesh = obj.data
+    shade_flat(obj)
+    attr = mesh.color_attributes.get("Col")
+    if attr is None:
+        attr = mesh.color_attributes.new(name="Col", type="BYTE_COLOR", domain="CORNER")
+    mesh.color_attributes.active_color = attr
+    base = tuple(color)
+    for poly in mesh.polygons:
+        lift = 1.0 + variation * (poly.normal.z * 0.65 + poly.normal.y * 0.2)
+        # A small stable offset so neighboring faces do not read as one plastic slab.
+        wobble = ((poly.index * 17) % 5) * 0.012
+        rgb = tuple(max(0.0, min(1.0, c * lift + wobble - 0.02)) for c in base)
+        for li in poly.loop_indices:
+            attr.data[li].color = (*rgb, 1.0)
+    set_color_material(obj, obj.name + "_vcol", (1.0, 1.0, 1.0), roughness=0.86)
+    mat = obj.data.materials[0]
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    bsdf = nodes.get("Principled BSDF")
+    vcol = nodes.get("VertexColor")
+    if vcol is None:
+        vcol = nodes.new("ShaderNodeVertexColor")
+        vcol.name = "VertexColor"
+        vcol.layer_name = "Col"
+    links.new(vcol.outputs["Color"], bsdf.inputs["Base Color"])
+
+
+def ring(cx, cy, cz, rx, ry, n=8, rot=0.0):
+    pts = []
+    for i in range(n):
+        a = rot + (i / n) * math.tau
+        pts.append((cx + math.cos(a) * rx, cy + math.sin(a) * ry, cz))
+    return pts
+
+
+def loft(name, rings, cap=True):
+    bm = bmesh.new()
+    vrings = [[bm.verts.new(p) for p in ring_pts] for ring_pts in rings]
+    for i in range(len(vrings) - 1):
+        a = vrings[i]
+        b = vrings[i + 1]
+        n = len(a)
+        for k in range(n):
+            bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
+    if cap and len(vrings[0]) >= 3:
+        bm.faces.new(list(reversed(vrings[0])))
+        bm.faces.new(vrings[-1])
+    bm.normal_update()
+    return new_mesh(name, bm)
+
+
+def limb(name, start, end, r0, r1, n=6):
+    sx, sy, sz = start
+    ex, ey, ez = end
+    axis = Vector((ex - sx, ey - sy, ez - sz))
+    length = axis.length
+    if length < 1e-5:
+        length = 0.01
+        axis = Vector((0, 0, 1))
+    direction = axis.normalized()
+    up = Vector((0, 0, 1)) if abs(direction.z) < 0.9 else Vector((0, 1, 0))
+    side = direction.cross(up).normalized()
+    up2 = side.cross(direction).normalized()
+    rings = []
+    for t, radius in ((0.0, r0), (1.0, r1)):
+        center = Vector(start).lerp(Vector(end), t)
+        pts = []
+        for i in range(n):
+            a = (i / n) * math.tau
+            offset = side * math.cos(a) * radius + up2 * math.sin(a) * radius
+            p = center + offset
+            pts.append((p.x, p.y, p.z))
+        rings.append(pts)
+    return loft(name, rings, cap=True)
+
+
+def bind_rigid(mesh_obj, arm_obj):
+    """One bone per vertex. Classic low-poly parts stay solid while they swing."""
+    mesh_obj.parent = arm_obj
+    mod = mesh_obj.modifiers.new("Armature", "ARMATURE")
+    mod.object = arm_obj
+    groups = {bone.name: mesh_obj.vertex_groups.new(name=bone.name) for bone in arm_obj.data.bones}
+
+    def dist_to_bone(p, bone):
+        a = bone.head_local
+        b = bone.tail_local
+        ab = b - a
+        denom = ab.length_squared
+        t = 0.0 if denom < 1e-8 else max(0.0, min(1.0, (p - a).dot(ab) / denom))
+        return (p - (a + ab * t)).length
+
+    bones = list(arm_obj.data.bones)
+    for i, v in enumerate(mesh_obj.data.vertices):
+        p = mesh_obj.matrix_world @ v.co
+        nearest = min(bones, key=lambda b: dist_to_bone(p, b))
+        groups[nearest.name].add([i], 1.0, "REPLACE")
+
+
 def export_glb(path: str, animated=False) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.object.select_all(action="SELECT")
@@ -247,7 +348,12 @@ def export_glb(path: str, animated=False) -> None:
     )
     # Blender 4+/5 glTF exporter extras; ignore if missing.
     try:
-        bpy.ops.export_scene.gltf(**kwargs, export_nla_strips=animated, export_force_sampling=animated)
+        bpy.ops.export_scene.gltf(
+            **kwargs,
+            export_nla_strips=animated,
+            export_force_sampling=animated,
+            export_vertex_color="ACTIVE",
+        )
     except TypeError:
         bpy.ops.export_scene.gltf(**kwargs)
     print("exported", path, os.path.getsize(path))

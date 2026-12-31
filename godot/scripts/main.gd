@@ -17,10 +17,19 @@ var fire_mesh: MeshInstance3D
 var firebrand_beam: MeshInstance3D
 var click_marker: MeshInstance3D
 var cam_pos := Vector3(-7.5, 9.5, 8.5)
+var cam_yaw := -0.72
+var cam_pitch := 0.92
+var cam_dist := 12.5
+var orbit_drag := false
 var shot_mode := ""
 var shot_frames := 0
 var demo := false
 var audio_players := {}
+var occluders: Array = []
+var firebrand_core: MeshInstance3D
+var firebrand_bits: CPUParticles3D
+var firebrand_flame: Node3D
+var firebrand_tongues: Array = []
 
 func _ready() -> void:
 	_parse_args()
@@ -54,7 +63,7 @@ func _show_title() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title_layer.add_child(root)
 	var dim = ColorRect.new()
-	dim.color = Color(0.05, 0.05, 0.06, 0.28)
+	dim.color = Color(0.06, 0.05, 0.04, 0.18)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dim)
 	var box = VBoxContainer.new()
@@ -70,7 +79,7 @@ func _show_title() -> void:
 	box.add_child(sub)
 	box.add_child(_button("New Game", _start_game))
 	box.add_child(_button("How to Play", _show_help))
-	var hint = _label("WASD or click to move · Space steel · 2 Firebrand · 4 Veilstep · E talk", 14, Color(0.7, 0.66, 0.58))
+	var hint = _label("WASD or click to move · arrows or middle mouse orbit · scroll zoom · Space steel · 2 Firebrand · E talk", 14, Color(0.78, 0.70, 0.56))
 	hint.position = Vector2(72, 640)
 	root.add_child(hint)
 
@@ -87,7 +96,7 @@ func _show_help() -> void:
 	panel.position = Vector2(80, 60)
 	panel.size = Vector2(1120, 600)
 	root.add_child(panel)
-	var text = _label("Move with WASD or click the ground. Click an enemy or press Tab to target.\nSpace or 1 strikes with Steel. 2 casts Firebrand and raises suspicion.\n3 Mends. 4 Veilsteps through a marked strike. Q drinks a draught.\nE talks or rests at the hearth. Leave red ground before the hit lands.\nThe Arbiter braces, then opens for 2.4 seconds after each attack.\nEsc returns.", 22, Color(0.9, 0.86, 0.78))
+	var text = _label("Move with WASD or click the ground. Click an enemy or press Tab to target.\nArrow keys or middle mouse orbit the camera. Scroll zooms.\nSpace or 1 strikes with Steel. 2 casts Firebrand and raises suspicion.\n3 Mends. 4 Veilsteps through a marked strike. Q drinks a draught.\nE talks or rests at the hearth. Leave red ground before the hit lands.\nThe Arbiter braces, then opens for 2.4 seconds after each attack.\nEsc returns.", 22, Color(0.93, 0.88, 0.76))
 	text.position = Vector2(110, 90)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size = Vector2(1060, 480)
@@ -114,6 +123,7 @@ func _build_world(cinematic: bool) -> void:
 	add_child(world)
 	actors.clear()
 	telegraphs.clear()
+	occluders.clear()
 
 	var env = WorldEnvironment.new()
 	var we = Environment.new()
@@ -124,22 +134,22 @@ func _build_world(cinematic: bool) -> void:
 	sky.sky_material = sky_mat
 	we.sky = sky
 	we.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	we.ambient_light_color = Color(0.28, 0.30, 0.36)
-	we.ambient_light_energy = 0.62
+	we.ambient_light_color = Color(0.50, 0.50, 0.46)
+	we.ambient_light_energy = 0.95
 	we.fog_enabled = true
-	we.fog_light_color = Color(0.32, 0.28, 0.28)
-	we.fog_density = 0.012 if quality == 1 else 0.008
+	we.fog_light_color = Color(0.40, 0.38, 0.34)
+	we.fog_density = 0.008 if quality == 1 else 0.005
 	we.fog_aerial_perspective = 0.55
 	we.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = we
 	world.add_child(env)
 
 	var sun = DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.74, 0.52)
-	sun.light_energy = 1.05
+	sun.light_color = Color(1.0, 0.86, 0.68)
+	sun.light_energy = 1.28
 	sun.shadow_enabled = quality == 1
 	sun.directional_shadow_max_distance = 55.0
-	sun.rotation_degrees = Vector3(-18, 125, 0)
+	sun.rotation_degrees = Vector3(-46, 125, 0)
 	world.add_child(sun)
 
 	var fill = DirectionalLight3D.new()
@@ -174,13 +184,12 @@ func _build_world(cinematic: bool) -> void:
 	camera.far = 180.0
 	world.add_child(camera)
 	if cinematic:
-		camera.position = Vector3(-11.5, 6.4, 10.5)
-		camera.look_at(Vector3(1.2, 0.8, -0.4))
+		_place_title_tableau()
+		camera.position = Vector3(-5.4, 3.8, 6.6)
+		camera.look_at(Vector3(0.2, 1.15, 0.1))
 	else:
 		_spawn_actors()
-		cam_pos = Vector3(sim.player.x - 7.2, 6.0, sim.player.z + 7.4)
-		camera.position = cam_pos
-		camera.look_at(Vector3(sim.player.x, 1.0, sim.player.z))
+		_place_camera_now()
 
 func _build_terrain() -> void:
 	var st = SurfaceTool.new()
@@ -202,8 +211,6 @@ func _build_terrain() -> void:
 	mi.mesh = mesh
 	var mat = ShaderMaterial.new()
 	mat.shader = load("res://shaders/terrain.gdshader")
-	mat.set_shader_parameter("ash_tex", load("res://assets/textures/ash_ground.png"))
-	mat.set_shader_parameter("cobble_tex", load("res://assets/textures/cobble.png"))
 	mi.material_override = mat
 	world.add_child(mi)
 
@@ -239,12 +246,31 @@ func _height(x: float, z: float) -> float:
 		h *= 0.35
 	return h
 
+func _ground_color(x: float, z: float) -> Color:
+	var grass = Color(0.30, 0.38, 0.22)
+	var dirt = Color(0.42, 0.32, 0.20)
+	var ash = Color(0.34, 0.31, 0.27)
+	var stone = Color(0.40, 0.39, 0.36)
+	var wobble = 0.04 * sin(x * 0.35) * cos(z * 0.31)
+	grass = grass.lightened(wobble)
+	var road = 1.0 - smoothstep(1.6, 3.4, abs(z))
+	if x < -1.0 or x > 76.0:
+		road = 0.0
+	var camp = 1.0 - smoothstep(6.5, 11.0, Vector2(x, z).length())
+	var arena = 1.0 - smoothstep(7.5, 11.5, Vector2(x - 68.0, z).length())
+	var col = grass.lerp(dirt, road)
+	col = col.lerp(ash, camp * 0.72)
+	col = col.lerp(stone, arena)
+	if x > 40.0 and x < 48.0:
+		col = col.lerp(Color(0.24, 0.28, 0.22), 0.55)
+	return col
+
 func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
-	st.set_uv(Vector2(a.x, a.z) * 0.1)
+	st.set_color(_ground_color(a.x, a.z))
 	st.add_vertex(a)
-	st.set_uv(Vector2(b.x, b.z) * 0.1)
+	st.set_color(_ground_color(b.x, b.z))
 	st.add_vertex(b)
-	st.set_uv(Vector2(c.x, c.z) * 0.1)
+	st.set_color(_ground_color(c.x, c.z))
 	st.add_vertex(c)
 
 func _build_water() -> void:
@@ -265,7 +291,25 @@ func _instance_model(path: String, pos: Vector3, yaw := 0.0, scale := 1.0) -> No
 	node.rotation.y = yaw
 	node.scale = Vector3.ONE * scale
 	world.add_child(node)
+	_use_vertex_colors(node)
 	return node
+
+func _use_vertex_colors(node: Node) -> void:
+	if node is MeshInstance3D and node.mesh:
+		for i in node.mesh.get_surface_count():
+			var src = node.get_active_material(i)
+			var mat: StandardMaterial3D
+			if src is StandardMaterial3D:
+				mat = src.duplicate()
+			else:
+				mat = StandardMaterial3D.new()
+			mat.vertex_color_use_as_albedo = true
+			mat.albedo_color = Color.WHITE
+			mat.roughness = 0.9
+			mat.metallic = 0.0
+			node.set_surface_override_material(i, mat)
+	for child in node.get_children():
+		_use_vertex_colors(child)
 
 func _place_camp() -> void:
 	_instance_model("res://assets/models/campfire.glb", Vector3(0, _height(0, 0), 0))
@@ -279,11 +323,15 @@ func _place_camp() -> void:
 	_instance_model("res://assets/models/stump.glb", Vector3(2.2, _height(2.2, 2.8), 2.8))
 	# Foreground tent like the concept framing.
 	_instance_model("res://assets/models/tent.glb", Vector3(-8.4, _height(-8.4, 7.2), 7.2), 0.9, 1.25)
+	for i in 5:
+		var fx = -8.0 + i * 3.4
+		_occlude(_instance_model("res://assets/models/fence.glb", Vector3(fx, _height(fx, -7.2), -7.2), 0.0, 1.0))
 	# Forest wall behind camp.
 	for i in 14:
 		var x = -14.0 + i * 1.7
 		var z = -10.5 - (i % 3) * 1.4
-		_instance_model("res://assets/models/pine.glb", Vector3(x, _height(x, z), z), i * 0.4, 1.4 + (i % 3) * 0.15)
+		var tree = "res://assets/models/oak.glb" if i % 4 == 0 else "res://assets/models/pine.glb"
+		_occlude(_instance_model(tree, Vector3(x, _height(x, z), z), i * 0.4, 1.05 + (i % 3) * 0.1))
 
 func _place_forest() -> void:
 	var rng = RandomNumberGenerator.new()
@@ -300,8 +348,9 @@ func _place_forest() -> void:
 			continue
 		if Vector2(x - 68.0, z).length() < 12.0:
 			continue
-		var s = rng.randf_range(1.15, 1.85)
-		_instance_model("res://assets/models/pine.glb", Vector3(x, _height(x, z), z), rng.randf() * TAU, s)
+		var s = rng.randf_range(0.9, 1.35)
+		var tree = "res://assets/models/oak.glb" if rng.randf() > 0.62 else "res://assets/models/pine.glb"
+		_occlude(_instance_model(tree, Vector3(x, _height(x, z), z), rng.randf() * TAU, s))
 		if rng.randf() > 0.72:
 			_instance_model("res://assets/models/rock.glb", Vector3(x + 1.2, _height(x + 1.2, z), z + 0.6), rng.randf() * TAU, rng.randf_range(0.7, 1.2))
 
@@ -316,6 +365,29 @@ func _place_road_and_arena() -> void:
 	for i in 6:
 		var x = 14.0 + i * 4.0
 		_instance_model("res://assets/models/rock.glb", Vector3(x, _height(x, 5.5), 5.5), i * 0.4, 0.8)
+	for i in 8:
+		var x = 12.0 + i * 3.2
+		_occlude(_instance_model("res://assets/models/fence.glb", Vector3(x, _height(x, 4.6), 4.6), 0.0, 1.0))
+		_occlude(_instance_model("res://assets/models/fence.glb", Vector3(x, _height(x, -4.6), -4.6), 0.0, 1.0))
+
+func _occlude(node: Node3D) -> void:
+	occluders.append(node)
+
+func _place_title_tableau() -> void:
+	var ash = _make_actor("res://assets/models/ash.glb", 0.6, 1.6, 1.18)
+	ash.rotation.y = 0.4
+	var rook = _make_actor("res://assets/models/rook.glb", 2.4, -1.2, 1.2)
+	rook.rotation.y = 3.4
+	var iona = _make_actor("res://assets/models/iona.glb", -2.2, 1.4, 1.12)
+	iona.rotation.y = 0.8
+	_play_idle(ash)
+	_play_idle(rook)
+	_play_idle(iona)
+
+func _play_idle(node: Node3D) -> void:
+	var player := _find_anim(node)
+	if player and player.has_animation("idle"):
+		player.play("idle")
 
 func _spawn_fire() -> void:
 	fire_light = OmniLight3D.new()
@@ -325,17 +397,42 @@ func _spawn_fire() -> void:
 	fire_light.shadow_enabled = quality == 1
 	fire_light.position = Vector3(0, 1.1, 0)
 	world.add_child(fire_light)
-	var mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/fire.gdshader")
-	for i in 2:
-		fire_mesh = MeshInstance3D.new()
-		var quad = QuadMesh.new()
-		quad.size = Vector2(1.35, 2.0)
-		fire_mesh.mesh = quad
-		fire_mesh.material_override = mat
-		fire_mesh.position = Vector3(0, 1.15, 0)
-		fire_mesh.rotation.y = i * PI * 0.5
-		world.add_child(fire_mesh)
+	# Mesh flame reads as fire on the Compatibility renderer, which has no glow pass.
+	var flame_root = Node3D.new()
+	flame_root.position = Vector3(0, 0.55, 0)
+	world.add_child(flame_root)
+	var core = MeshInstance3D.new()
+	var core_mesh = SphereMesh.new()
+	core_mesh.radius = 0.38
+	core_mesh.height = 0.9
+	core.mesh = core_mesh
+	var core_mat = StandardMaterial3D.new()
+	core_mat.albedo_color = Color(1.0, 0.78, 0.32)
+	core_mat.emission_enabled = true
+	core_mat.emission = Color(1.0, 0.62, 0.18)
+	core_mat.emission_energy_multiplier = 4.5
+	core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	core.material_override = core_mat
+	core.position = Vector3(0, 0.55, 0)
+	flame_root.add_child(core)
+	fire_mesh = core
+	for i in 6:
+		var tongue = MeshInstance3D.new()
+		var tmsh = SphereMesh.new()
+		tmsh.radius = 0.18
+		tmsh.height = 0.85
+		tongue.mesh = tmsh
+		var tmat = StandardMaterial3D.new()
+		tmat.albedo_color = Color(1.0, 0.38 + (i % 3) * 0.08, 0.08)
+		tmat.emission_enabled = true
+		tmat.emission = Color(1.0, 0.34, 0.06)
+		tmat.emission_energy_multiplier = 2.8
+		tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tongue.material_override = tmat
+		var ang = i / 6.0 * TAU
+		tongue.position = Vector3(cos(ang) * 0.22, 0.85 + (i % 2) * 0.18, sin(ang) * 0.22)
+		tongue.scale = Vector3(0.8, 1.3, 0.8)
+		flame_root.add_child(tongue)
 	_add_embers(Vector3(0, 0.6, 0))
 
 func _add_embers(pos: Vector3) -> void:
@@ -356,20 +453,27 @@ func _add_embers(pos: Vector3) -> void:
 	var draw = SphereMesh.new()
 	draw.radius = 0.05
 	draw.height = 0.1
+	var spark_mat = StandardMaterial3D.new()
+	spark_mat.albedo_color = Color(1.0, 0.62, 0.22)
+	spark_mat.emission_enabled = true
+	spark_mat.emission = Color(1.0, 0.5, 0.16)
+	spark_mat.emission_energy_multiplier = 2.4
+	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	draw.material = spark_mat
 	p.draw_pass_1 = draw
 	world.add_child(p)
 
 func _spawn_actors() -> void:
-	actors["ash"] = _make_actor("res://assets/models/ash.glb", sim.player.x, sim.player.z, 1.18)
+	actors["ash"] = _make_actor("res://assets/models/ash.glb", sim.player.x, sim.player.z, 1.12)
 	for n in sim.npcs:
-		actors[n.id] = _make_actor("res://assets/models/%s.glb" % n.id, n.x, n.z, 1.15)
+		actors[n.id] = _make_actor("res://assets/models/%s.glb" % n.id, n.x, n.z, 1.12)
 		_nameplate(actors[n.id], n.name)
 	for e in sim.enemies:
 		var path = "res://assets/models/wolf.glb" if e.type == "wolf" else "res://assets/models/arbiter.glb"
-		var sc = 1.7 if e.type == "wolf" else 1.28
+		var sc = 1.28 if e.type == "wolf" else 1.12
 		actors[e.id] = _make_actor(path, e.x, e.z, sc)
 		if e.type == "arbiter":
-			_nameplate(actors[e.id], "Arbiter of the Crossing", 4.15)
+			_nameplate(actors[e.id], "Arbiter of the Crossing", 3.7)
 	click_marker = MeshInstance3D.new()
 	var torus = TorusMesh.new()
 	torus.inner_radius = 0.28
@@ -381,19 +485,62 @@ func _spawn_actors() -> void:
 	click_marker.material_override = m
 	click_marker.visible = false
 	world.add_child(click_marker)
-	firebrand_beam = MeshInstance3D.new()
-	var bolt = BoxMesh.new()
-	bolt.size = Vector3(0.38, 0.38, 1.0)
-	firebrand_beam.mesh = bolt
+	firebrand_flame = Node3D.new()
+	firebrand_flame.visible = false
+	world.add_child(firebrand_flame)
+	firebrand_core = MeshInstance3D.new()
+	var core = SphereMesh.new()
+	core.radius = 0.42
+	core.height = 0.84
+	firebrand_core.mesh = core
 	var fm = StandardMaterial3D.new()
-	fm.albedo_color = Color(1.0, 0.5, 0.15)
+	fm.albedo_color = Color(1.0, 0.72, 0.28)
 	fm.emission_enabled = true
-	fm.emission = Color(1.0, 0.45, 0.1)
-	fm.emission_energy_multiplier = 3.0
+	fm.emission = Color(1.0, 0.55, 0.16)
+	fm.emission_energy_multiplier = 5.0
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	firebrand_beam.material_override = fm
-	firebrand_beam.visible = false
-	world.add_child(firebrand_beam)
+	firebrand_core.material_override = fm
+	firebrand_flame.add_child(firebrand_core)
+	firebrand_tongues.clear()
+	for i in 5:
+		var tongue = MeshInstance3D.new()
+		var flame = SphereMesh.new()
+		flame.radius = 0.20
+		flame.height = 0.78
+		tongue.mesh = flame
+		var tm = StandardMaterial3D.new()
+		tm.albedo_color = Color(1.0, 0.42 + i * 0.06, 0.10)
+		tm.emission_enabled = true
+		tm.emission = Color(1.0, 0.38, 0.08)
+		tm.emission_energy_multiplier = 3.2
+		tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tongue.material_override = tm
+		firebrand_flame.add_child(tongue)
+		firebrand_tongues.append(tongue)
+	firebrand_bits = CPUParticles3D.new()
+	firebrand_bits.amount = 22
+	firebrand_bits.lifetime = 0.32
+	firebrand_bits.emitting = false
+	firebrand_bits.direction = Vector3(0, 1, 0)
+	firebrand_bits.spread = 48.0
+	firebrand_bits.initial_velocity_min = 0.4
+	firebrand_bits.initial_velocity_max = 1.3
+	firebrand_bits.gravity = Vector3(0, 1.2, 0)
+	firebrand_bits.scale_amount_min = 0.06
+	firebrand_bits.scale_amount_max = 0.14
+	firebrand_bits.color = Color(1.0, 0.55, 0.16)
+	var spark = SphereMesh.new()
+	spark.radius = 0.07
+	spark.height = 0.14
+	var sm = StandardMaterial3D.new()
+	sm.albedo_color = Color(1.0, 0.7, 0.25)
+	sm.emission_enabled = true
+	sm.emission = Color(1.0, 0.5, 0.12)
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark.material = sm
+	firebrand_bits.mesh = spark
+	firebrand_flame.add_child(firebrand_bits)
+	firebrand_beam = firebrand_core
 
 func _make_actor(path: String, x: float, z: float, scale: float) -> Node3D:
 	var node = _instance_model(path, Vector3(x, _height(x, z), z), 0.0, scale)
@@ -434,8 +581,8 @@ func _button(text: String, cb: Callable) -> Button:
 	b.custom_minimum_size = Vector2(220, 42)
 	b.pressed.connect(cb)
 	var normal = StyleBoxFlat.new()
-	normal.bg_color = Color(0.10, 0.09, 0.09, 0.94)
-	normal.border_color = Color(0.78, 0.62, 0.38)
+	normal.bg_color = Color(0.22, 0.16, 0.11, 0.96)
+	normal.border_color = Color(0.70, 0.56, 0.34)
 	normal.set_border_width_all(3)
 	normal.content_margin_left = 12
 	normal.content_margin_right = 12
@@ -470,25 +617,43 @@ func _process(dt: float) -> void:
 	pass
 	if not playing:
 		if camera and shot_mode == "title":
-			camera.position = Vector3(-11.5, 6.4, 10.5)
-			camera.look_at(Vector3(1.2, 0.8, -0.4))
+			camera.position = Vector3(-5.4, 3.8, 6.6)
+			camera.look_at(Vector3(0.2, 1.15, 0.1))
 		_maybe_capture()
 		return
 	_handle_keys()
-	var input = {
-		"left": Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT),
-		"right": Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT),
-		"up": Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP),
-		"down": Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN),
-		"attack": Input.is_key_pressed(KEY_SPACE),
-	}
+	_steer_camera(dt)
+	var input = _move_input()
 	if demo:
 		input = _demo_input()
 	sim.tick(dt, input)
+	if shot_mode == "fire":
+		if sim.fire_fx.is_empty():
+			sim.player.energy = 80.0
+			sim.cooldowns.fire = 0.0
+			sim.cast("fire")
+		if not sim.fire_fx.is_empty():
+			sim.fire_fx.span = 2.0
+			sim.fire_fx.life = 0.7
 	_sync_actors()
 	_update_camera(dt)
+	_fade_occluders()
 	_draw_hud()
 	_maybe_capture()
+
+func _move_input() -> Dictionary:
+	var ix = (1.0 if Input.is_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_key_pressed(KEY_A) else 0.0)
+	var iz = (1.0 if Input.is_key_pressed(KEY_S) else 0.0) - (1.0 if Input.is_key_pressed(KEY_W) else 0.0)
+	var forward = Vector2(-sin(cam_yaw), -cos(cam_yaw))
+	var right = Vector2(cos(cam_yaw), -sin(cam_yaw))
+	var move = right * ix + forward * -iz
+	return {"move_x": move.x, "move_z": move.y, "attack": Input.is_key_pressed(KEY_SPACE)}
+
+func _steer_camera(dt: float) -> void:
+	if Input.is_key_pressed(KEY_LEFT):
+		cam_yaw -= dt * 1.6
+	if Input.is_key_pressed(KEY_RIGHT):
+		cam_yaw += dt * 1.6
 
 func _handle_keys() -> void:
 	pass
@@ -530,8 +695,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				_show_title()
 			KEY_F:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_WINDOWED)
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and playing and sim.dialogue == "":
-		_click_world(event.position)
+	if event is InputEventMouseButton and playing:
+		if event.button_index == MOUSE_BUTTON_MIDDLE:
+			orbit_drag = event.pressed
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			cam_dist = clamp(cam_dist - 1.1, 7.0, 18.0)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			cam_dist = clamp(cam_dist + 1.1, 7.0, 18.0)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_LEFT and sim.dialogue == "":
+			_click_world(event.position)
+	if event is InputEventMouseMotion and orbit_drag and playing:
+		cam_yaw -= event.relative.x * 0.008
+		cam_pitch = clamp(cam_pitch + event.relative.y * 0.006, 0.72, 1.15)
 
 func _click_world(screen: Vector2) -> void:
 	var from = camera.project_ray_origin(screen)
@@ -582,18 +757,27 @@ func _sync_actors() -> void:
 		_sync_telegraph(e)
 	if click_marker and sim.path.is_empty():
 		click_marker.visible = false
-	if firebrand_beam:
+	if firebrand_flame:
 		if sim.fire_fx.is_empty():
-			firebrand_beam.visible = false
+			firebrand_flame.visible = false
+			if firebrand_bits:
+				firebrand_bits.emitting = false
 		else:
-			firebrand_beam.visible = true
-			var a = Vector3(sim.fire_fx.x, _height(sim.fire_fx.x, sim.fire_fx.z) + 1.15, sim.fire_fx.z)
-			var b = Vector3(sim.fire_fx.tx, _height(sim.fire_fx.tx, sim.fire_fx.tz) + 0.8, sim.fire_fx.tz)
-			var mid = (a + b) * 0.5
-			firebrand_beam.position = mid
-			var length = max(0.2, a.distance_to(b))
-			firebrand_beam.scale = Vector3(1.0, 1.0, length)
-			firebrand_beam.look_at(b, Vector3.UP)
+			firebrand_flame.visible = true
+			var a = Vector3(sim.fire_fx.x, _height(sim.fire_fx.x, sim.fire_fx.z) + 1.55, sim.fire_fx.z)
+			var b = Vector3(sim.fire_fx.tx, _height(sim.fire_fx.tx, sim.fire_fx.tz) + 1.25, sim.fire_fx.tz)
+			var span = float(sim.fire_fx.get("span", 0.42))
+			var t = 1.0 - float(sim.fire_fx.life) / max(span, 0.01)
+			var pos = a.lerp(b, clamp(t, 0.0, 1.0))
+			firebrand_flame.position = pos
+			var flick = Time.get_ticks_msec() * 0.012
+			for i in firebrand_tongues.size():
+				var tongue: MeshInstance3D = firebrand_tongues[i]
+				var ang = flick + i * 1.25
+				tongue.position = Vector3(sin(ang) * 0.18, 0.28 + abs(sin(ang * 1.7)) * 0.28, cos(ang) * 0.18)
+				tongue.scale = Vector3(0.85, 1.25 + 0.3 * sin(ang), 0.85)
+			if firebrand_bits:
+				firebrand_bits.emitting = true
 
 func _place_actor(node: Node3D, x: float, z: float, face: float, anim: String) -> void:
 	node.position = Vector3(x, _height(x, z), z)
@@ -648,18 +832,47 @@ func _sync_telegraph(e: Dictionary) -> void:
 	mat.set_shader_parameter("pulse", sim.time * 8.0)
 	mi.material_override = mat
 
+func _camera_offset() -> Vector3:
+	var flat = cam_dist * cos(cam_pitch)
+	return Vector3(sin(cam_yaw) * flat, cam_dist * sin(cam_pitch), cos(cam_yaw) * flat)
+
+func _place_camera_now() -> void:
+	var target = Vector3(sim.player.x, _height(sim.player.x, sim.player.z) + 1.15, sim.player.z)
+	cam_pos = target + _camera_offset()
+	camera.position = cam_pos
+	camera.look_at(target)
+
 func _update_camera(dt: float) -> void:
-	var target = Vector3(sim.player.x, _height(sim.player.x, sim.player.z) + 1.0, sim.player.z)
-	var desired = target + Vector3(-7.2, 5.8, 7.4)
+	var target = Vector3(sim.player.x, _height(sim.player.x, sim.player.z) + 1.15, sim.player.z)
+	var desired = target + _camera_offset()
 	if shot_mode == "arbiter":
-		target = Vector3(66.2, 1.8, 0.4)
-		desired = Vector3(56.8, 7.6, 9.4)
-	cam_pos = cam_pos.lerp(desired, 1.0 - exp(-dt * 4.5))
+		target = Vector3(66.0, 1.7, 0.2)
+		desired = target + Vector3(-4.5, 9.5, 8.5)
+	cam_pos = cam_pos.lerp(desired, 1.0 - exp(-dt * 5.0))
 	var shake = Vector3.ZERO
 	if sim.shake > 0.0:
-		shake = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * sim.shake * 0.35
+		shake = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * sim.shake * 0.28
 	camera.position = cam_pos + shake
-	camera.look_at(target + Vector3(0.6, 0, -0.2))
+	camera.look_at(target)
+
+func _fade_occluders() -> void:
+	if camera == null or sim == null:
+		return
+	var from = camera.global_position
+	var to = Vector3(sim.player.x, _height(sim.player.x, sim.player.z) + 1.0, sim.player.z)
+	for prop in occluders:
+		if not is_instance_valid(prop):
+			continue
+		var p: Vector3 = prop.global_position + Vector3(0, 1.4, 0)
+		var closest = Geometry3D.get_closest_point_to_segment(p, from, to)
+		var blocks = p.distance_to(closest) < 1.8 and closest.distance_to(to) > 1.2 and closest.distance_to(from) > 0.8
+		_set_fade(prop, 0.82 if blocks else 0.0)
+
+func _set_fade(node: Node, amount: float) -> void:
+	if node is GeometryInstance3D:
+		node.transparency = amount
+	for child in node.get_children():
+		_set_fade(child, amount)
 
 func _draw_hud() -> void:
 	var root: Control = hud.get_node("HUD")
@@ -704,24 +917,30 @@ func _draw_hud() -> void:
 	var skills = [["1", "Steel"], ["2", "Firebrand"], ["3", "Mend"], ["4", "Veilstep"], ["Q", "Draught"]]
 	var icons: Texture2D = load("res://assets/textures/icons.png")
 	for i in skills.size():
-		var x = 340 + i * 120
-		_hud_panel(root, Vector2(x, 632), Vector2(112, 72))
+		var x = 318 + i * 128
+		_hud_panel(root, Vector2(x, 612), Vector2(118, 92))
 		var icon = TextureRect.new()
 		var atlas = AtlasTexture.new()
 		atlas.atlas = icons
 		atlas.region = Rect2(i * 64, 0, 64, 64)
 		icon.texture = atlas
-		icon.position = Vector2(x + 8, 640)
-		icon.size = Vector2(28, 28)
+		icon.position = Vector2(x + 39, 622)
+		icon.size = Vector2(40, 40)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(icon)
-		root.add_child(_hud_text("%s  %s" % [skills[i][0], skills[i][1]], Vector2(x + 38, 644), 13))
+		var key = _hud_text(skills[i][0], Vector2(x + 8, 616), 12)
+		key.add_theme_color_override("font_color", Color(0.95, 0.82, 0.48))
+		root.add_child(key)
+		var name_l = _hud_text(skills[i][1], Vector2(x + 8, 668), 12)
+		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_l.custom_minimum_size = Vector2(102, 16)
+		root.add_child(name_l)
 		var ids = ["slash", "fire", "mend", "dash", "potion"]
 		var cd = sim.cooldowns[ids[i]]
 		if cd > 0.05:
-			root.add_child(_hud_text("%.1f" % cd, Vector2(x + 38, 668), 13))
+			root.add_child(_hud_text("%.1f" % cd, Vector2(x + 78, 616), 12))
 	# Interact
 	var near = sim.nearby_interact()
 	if not near.is_empty() and sim.dialogue == "":
@@ -762,16 +981,22 @@ func _draw_hud() -> void:
 		root.add_child(_hud_text("Slice complete. Phase 2 carries the campaign onward.", Vector2(384, 322), 14))
 
 func _hud_panel(root: Control, pos: Vector2, size: Vector2) -> void:
+	var outer = ColorRect.new()
+	outer.color = Color(0.28, 0.20, 0.12, 0.96)
+	outer.position = pos
+	outer.size = size
+	outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(outer)
 	var frame = ColorRect.new()
-	frame.color = Color(0.72, 0.56, 0.34, 0.95)
-	frame.position = pos
-	frame.size = size
+	frame.color = Color(0.62, 0.50, 0.32, 0.98)
+	frame.position = pos + Vector2(3, 3)
+	frame.size = size - Vector2(6, 6)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(frame)
 	var p = ColorRect.new()
-	p.color = Color(0.08, 0.07, 0.07, 0.90)
-	p.position = pos + Vector2(3, 3)
-	p.size = size - Vector2(6, 6)
+	p.color = Color(0.16, 0.13, 0.10, 0.94)
+	p.position = pos + Vector2(7, 7)
+	p.size = size - Vector2(14, 14)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(p)
 
@@ -824,7 +1049,8 @@ func _apply_shot_setup() -> void:
 			sim.enemies[1].aggro = true
 			sim.cast("fire")
 			if not sim.fire_fx.is_empty():
-				sim.fire_fx.life = 2.0
+				sim.fire_fx.life = 0.7
+				sim.fire_fx.span = 2.0
 		"arbiter":
 			sim.quests.met_rook = true
 			sim.player.x = 64.5

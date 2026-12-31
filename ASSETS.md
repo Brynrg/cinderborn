@@ -6,7 +6,7 @@ The live Canvas game is unchanged. This pipeline only feeds `godot/`.
 
 ## Art direction
 
-The concept paintings set mood, palette, and lighting: dusk, ash ground, warm fire against a cool forest, a three-quarter camera. They are not a detail target. Models use chunky silhouettes and flat, limited colors. The Arbiter reads as a boss through scale, plate mass, a crimson cloak, and a greatsword, not through spikes or filigree.
+The concept paintings set mood, palette, and lighting: dusk, ash ground, warm fire against a cool forest. Models follow classic RuneScape low-poly: faceted humanoids, flat vertex colors, readable gear, and simple props. The Arbiter reads as a boss through scale, plate mass, a crimson cloak, and a greatsword.
 
 ## Rebuild
 
@@ -27,15 +27,15 @@ Godot 4.8 imports the GLBs. Character clips are `idle`, `run`, `attack_windup`, 
 
 ## Modeling
 
-`pipeline/blender/lib.py` builds meshes, flat Principled materials, armatures, nearest-bone weights, and NLA clips, then exports GLB.
+`pipeline/blender/lib.py` builds lofted meshes, flat per-face vertex colors, armatures, rigid bone weights, and NLA clips, then exports GLB.
 
-`pipeline/blender/build_characters.py` builds Ash, Rook, Iona, Sable, a road reaver, a jailer, the ash wolf, and the Arbiter. Humanoids share one rig. Cloaks are a single mass. Hoods are a simple peak. The Arbiter is a larger plate body with a plain helm, one cloak, and a thick sword.
+`pipeline/blender/build_characters.py` builds Ash, Rook, Iona, Sable, a road reaver, a jailer, the ash wolf, and the Arbiter. Humanoids are tapered low-poly bodies with separate `gear_body`, `gear_legs`, `gear_helm`, `gear_cape`, and `gear_weapon` meshes. Wolves are quadrupeds with a snout, ears, tail, and angled legs. The Arbiter is a larger plated knight with a crimson cape and a greatsword.
 
-`pipeline/blender/build_environment.py` builds tents, the lean-to, campfire, pines, rocks, barrels, crates, pillars, the bridge, stumps, and logs.
+`pipeline/blender/build_environment.py` builds tents, the lean-to, campfire stones, pines, oaks, rocks, barrels, crates, pillars, the bridge, stumps, logs, and fences.
 
 ## Textures and materials
 
-Textures are flat value bands with large shapes, not noise. The terrain shader blends ash ground and cobble by world position so the camp shelf, road, and arena read as stone. Water, fire, sky, and telegraphs are Godot shaders. Fire, embers, and hit feedback use meshes, `GPUParticles3D`, and unshaded materials. The web export uses the Compatibility renderer, which has no glow pass, so fire brightness comes from emission and lights.
+Character and prop color comes from vertex colors, not texture maps. The terrain mesh blends grass, dirt paths, camp ash, and arena stone per vertex, with gentle height variation. Water, sky, and telegraphs are Godot shaders. Campfire and Firebrand use unshaded flame meshes plus particles. The web export uses the Compatibility renderer, which has no glow pass, so fire brightness comes from emission and lights.
 
 ## Audio
 
@@ -43,7 +43,7 @@ Textures are flat value bands with large shapes, not noise. The terrain shader b
 
 ## What is still weak
 
-Characters read as chunky hooded figures at gameplay distance and stay blocky up close. The Arbiter reads through scale, plate mass, a crimson cloak, and a greatsword, not through armor detail. Wolf bodies are readable, but the legs are still plain boxes. The Firebrand bolt is a thick unshaded bar. Painted portraits and a title illustration were not generated; the title uses the live camp.
+Characters are readable low-poly figures, but faces, hands, and cloth folds stay simple. The Arbiter reads through scale, plate, a crimson cape, and a greatsword, not through armor detail. Wolves have a quadruped silhouette, though the gait is still stiff. Fire is a cluster of glowing meshes rather than a simulated flame. Painted portraits were not generated; the title uses a composed camp scene.
 
 If a painted title or portrait pass is added later, keep the same simplified direction. Example prompts:
 

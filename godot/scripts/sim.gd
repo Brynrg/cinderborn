@@ -273,7 +273,7 @@ func cast(id: String) -> bool:
 		if id == "fire":
 			var first = heat < 1.0
 			heat = min(100.0, heat + 18.0)
-			fire_fx = {"x": player.x, "z": player.z, "tx": e.x, "tz": e.z, "life": 0.28}
+			fire_fx = {"x": player.x, "z": player.z, "tx": e.x, "tz": e.z, "life": 0.42, "span": 0.42}
 			if first:
 				notice("Forbidden fire raises suspicion. Later casts hit harder. At 60, strikes against you hit harder.", "danger")
 			_hit_enemy(e, fire_power(), true)
@@ -512,8 +512,11 @@ func tick(dt: float, input: Dictionary) -> void:
 	floats = floats.filter(func(f): return f.life > 0.0)
 	notices = notices.filter(func(n): return n.until > time)
 
-	var dx = (1.0 if input.get("right", false) else 0.0) - (1.0 if input.get("left", false) else 0.0)
-	var dz = (1.0 if input.get("down", false) else 0.0) - (1.0 if input.get("up", false) else 0.0)
+	var dx = float(input.get("move_x", 0.0))
+	var dz = float(input.get("move_z", 0.0))
+	if dx == 0.0 and dz == 0.0:
+		dx = (1.0 if input.get("right", false) else 0.0) - (1.0 if input.get("left", false) else 0.0)
+		dz = (1.0 if input.get("down", false) else 0.0) - (1.0 if input.get("up", false) else 0.0)
 	player.moving = false
 	if dx != 0.0 or dz != 0.0:
 		player.face = atan2(dx, dz)

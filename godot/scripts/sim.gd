@@ -1,0 +1,575 @@
+extends RefCounted
+class_name SliceSim
+
+## Real-time slice rules ported from the Canvas RPG: movement, targeting,
+## Steel, Firebrand, Mend, Veilstep, focus, suspicion, telegraphs, Arbiter pattern.
+
+const PLAYER_SPEED := 5.4
+const DASH_SPEED := 16.0
+const FOCUS_MAX := 80.0
+const FOCUS_REGEN := 7.0
+
+var time := 0.0
+var mode := "playing" # playing, fallen, won
+var player := {
+	"x": 0.0, "z": 2.4, "hp": 100.0, "max_hp": 100.0, "energy": 80.0,
+	"face": 0.0, "dash": 0.0, "evade": 0.0, "level": 1, "xp": 0, "coins": 0,
+	"potions": 3, "moving": false,
+}
+var heat := 0.0
+var combat := 0.0
+var cooldowns := {"slash": 0.0, "fire": 0.0, "mend": 0.0, "dash": 0.0, "potion": 0.0}
+var target_id := ""
+var auto := false
+var path: Array = []
+var quests := {"met_rook": false, "accepted": false, "arbiter_dead": false, "complete": false}
+var dialogue := ""
+var notices: Array = []
+var floats: Array = []
+var enemies: Array = []
+var npcs := [
+	{"id": "rook", "name": "Rook", "title": "Warden of the exiles", "x": 2.6, "z": -1.4},
+	{"id": "iona", "name": "Iona", "title": "Herald & healer", "x": -3.2, "z": 2.8},
+	{"id": "sable", "name": "Sable", "title": "Scout & outfitter", "x": 3.8, "z": 3.4},
+]
+var hearth := {"id": "hearth", "name": "Refugee hearth", "x": 0.0, "z": 0.0}
+var slash_fx := 0.0
+var fire_fx := {}
+var shake := 0.0
+
+func _init() -> void:
+	enemies = [
+		_enemy("wolf-a", "wolf", 20.0, 3.2),
+		_enemy("wolf-b", "wolf", 25.5, -2.6),
+		_enemy("wolf-c", "wolf", 30.0, 2.4),
+		_enemy("arbiter", "arbiter", 68.0, 0.0),
+	]
+
+func _enemy(id: String, type: String, x: float, z: float) -> Dictionary:
+	var hp := 68.0 if type == "wolf" else 640.0
+	return {
+		"id": id, "type": type, "x": x, "z": z, "home_x": x, "home_z": z,
+		"hp": hp, "max_hp": hp, "dead": false, "aggro": false,
+		"windup": 0.0, "wait": 1.0, "recovery": 0.0, "attack_index": 0,
+		"mark": {}, "face": 0.0, "anim": "idle",
+	}
+
+func dist(ax, az, bx, bz) -> float:
+	return Vector2(ax - bx, az - bz).length()
+
+func notice(text: String, tone := "info") -> void:
+	notices.push_front({"text": text, "tone": tone, "until": time + 4.5})
+	if notices.size() > 4:
+		notices.resize(4)
+
+func float_text(x, z, text, color) -> void:
+	floats.append({"x": x, "z": z, "text": text, "color": color, "life": 1.1})
+
+func stats_atk() -> float:
+	return 10.0 + (player.level - 1) * 2.0
+
+func stats_fire() -> float:
+	return 26.0 + (player.level - 1) * 3.0
+
+func fire_power() -> float:
+	return stats_fire() * (1.0 + min(100.0, heat) / 250.0)
+
+func enemy_by_id(id: String) -> Dictionary:
+	for e in enemies:
+		if e.id == id:
+			return e
+	return {}
+
+func alive() -> Array:
+	return enemies.filter(func(e): return not e.dead)
+
+func nearest_enemy(range_m: float) -> Dictionary:
+	var best := {}
+	var best_d := range_m
+	for e in alive():
+		var d = dist(player.x, player.z, e.x, e.z)
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
+
+func select_target(id: String) -> void:
+	var e = enemy_by_id(id)
+	if e.is_empty() or e.dead:
+		return
+	target_id = id
+	auto = true
+	path.clear()
+
+func cycle_target() -> void:
+	var near = alive().filter(func(e): return dist(player.x, player.z, e.x, e.z) < 18.0)
+	near.sort_custom(func(a, b): return dist(player.x, player.z, a.x, a.z) < dist(player.x, player.z, b.x, b.z))
+	if near.is_empty():
+		return
+	var idx := 0
+	for i in near.size():
+		if near[i].id == target_id:
+			idx = (i + 1) % near.size()
+			break
+	target_id = near[idx].id
+	auto = false
+
+func nearby_interact() -> Dictionary:
+	var best := {}
+	var best_d := 2.6
+	for n in npcs:
+		var d = dist(player.x, player.z, n.x, n.z)
+		if d < best_d:
+			best_d = d
+			best = n
+	var hd = dist(player.x, player.z, hearth.x, hearth.z)
+	if hd < 2.4 and hd < best_d:
+		return hearth
+	return best
+
+func objective() -> Dictionary:
+	if not quests.met_rook:
+		return {"title": "A borrowed name", "text": "Walk to Rook at the Emberrest tents. Press E to speak.", "x": 2.6, "z": -1.4}
+	if not quests.arbiter_dead:
+		return {"title": "The judges will not yield", "text": "Take the eastern road. Wolves hunt the path. Defeat the Arbiter of the Crossing.", "x": 68.0, "z": 0.0}
+	if not quests.complete:
+		return {"title": "The crossing is open", "text": "The Arbiter has fallen. The slice ends here; the Conclave road waits in Phase 2.", "x": 68.0, "z": 0.0}
+	return {"title": "A name of your own", "text": "Rest at the hearth or walk the road again.", "x": 0.0, "z": 0.0}
+
+func dialogue_for(id: String) -> Dictionary:
+	if id == "rook":
+		if not quests.met_rook:
+			return {
+				"speaker": "Rook", "role": "Warden of the exiles",
+				"title": "A dead noble's name. A living cause.",
+				"text": "That signet will get you past the houses, Ash. The Arbiter bars the eastern crossing. Judges brace against attacks — step out of their marked strikes, then hit while their guard is down. Iona can mend your wounds, and Sable keeps the camp supplied.",
+				"choices": [
+					{"id": "begin", "label": "I'll take the eastern road.", "note": "Accept the slice quest"},
+					{"id": "close", "label": "Not yet.", "note": ""},
+				],
+			}
+		return {
+			"speaker": "Rook", "role": "Warden of the exiles",
+			"title": "Keep the road open.",
+			"text": "The five houses only see the crest. I see who carries it. The wolves hunt Mistwood Road. The Arbiter waits in the pillar ring.",
+			"choices": [{"id": "close", "label": "Back to the road.", "note": ""}],
+		}
+	if id == "iona":
+		return {
+			"speaker": "Iona", "role": "Herald & healer",
+			"title": "Fire can close a wound, too.",
+			"text": "Mend spends focus and closes what the road opens. Rest at the hearth to restore health and draughts. Keep your flame quiet if you can — suspicion makes later casts hit harder, and at 60 their strikes hit harder too.",
+			"choices": [{"id": "close", "label": "Thank you, Iona.", "note": ""}],
+		}
+	if id == "sable":
+		return {
+			"speaker": "Sable", "role": "Scout & outfitter",
+			"title": "An honest edge for a borrowed name.",
+			"text": "I have draughts if the wolves bite deeper than Mend can close. You carry %d crowns." % int(player.coins),
+			"choices": [
+				{"id": "buy-potion", "label": "Buy a healing draught.", "note": "8 crowns · restores 50 health"},
+				{"id": "close", "label": "I'll be back.", "note": ""},
+			],
+		}
+	return {"speaker": "The road", "title": "", "text": "", "choices": [{"id": "close", "label": "Continue.", "note": ""}]}
+
+func talk(id: String) -> bool:
+	if id == "hearth":
+		if combat > 0.0:
+			notice("Lose your pursuers before resting.")
+			return false
+		player.hp = player.max_hp
+		player.energy = FOCUS_MAX
+		player.potions = max(player.potions, 3)
+		heat = 0.0
+		notice("Rested · health, focus and three potions restored.")
+		return true
+	var n = nearby_interact()
+	if n.is_empty() or n.id != id:
+		notice("Move closer to interact.")
+		return false
+	dialogue = id
+	auto = false
+	path.clear()
+	return true
+
+func choose(choice_id: String) -> void:
+	if dialogue == "":
+		return
+	if choice_id == "begin" and not quests.met_rook:
+		quests.met_rook = true
+		quests.accepted = true
+		player.xp += 15
+		notice("Quest accepted · The eastern crossing", "gold")
+	if choice_id == "buy-potion":
+		if player.coins < 8:
+			notice("Not enough crowns.")
+			return
+		player.coins -= 8
+		player.potions += 1
+	dialogue = ""
+
+func in_sanctuary() -> bool:
+	return dist(player.x, player.z, 0.0, 0.0) < 9.5
+
+func blocked(x: float, z: float) -> bool:
+	if x < -16.0 or x > 82.0 or z < -22.0 or z > 22.0:
+		return true
+	# River except the bridge deck.
+	if x > 40.0 and x < 48.0 and abs(z) > 1.7:
+		return true
+	# Tent footprints.
+	for t in [Vector2(-5.2, -3.4), Vector2(5.6, -3.8), Vector2(-6.0, 4.2), Vector2(6.4, 4.6)]:
+		if Vector2(x, z).distance_to(t) < 1.5:
+			return true
+	# Arena pillars.
+	for i in 8:
+		var a = i / 8.0 * TAU
+		var px = 68.0 + cos(a) * 9.0
+		var pz = sin(a) * 9.0
+		if Vector2(x, z).distance_to(Vector2(px, pz)) < 0.9:
+			return true
+	return false
+
+func try_move(ent: Dictionary, dx: float, dz: float) -> void:
+	if not blocked(ent.x + dx, ent.z):
+		ent.x += dx
+	if not blocked(ent.x, ent.z + dz):
+		ent.z += dz
+
+func cast(id: String) -> bool:
+	if mode != "playing" or dialogue != "":
+		return false
+	if cooldowns.get(id, 0.0) > 0.0:
+		if id == "dash" and (notices.is_empty() or notices[0].text != "Veilstep is still recovering. Step out of the red circle."):
+			notice("Veilstep is still recovering. Step out of the red circle.")
+		return false
+	if id == "potion":
+		if player.potions <= 0 or player.hp >= player.max_hp:
+			return false
+		player.potions -= 1
+		player.hp = min(player.max_hp, player.hp + 50.0)
+		cooldowns.potion = 8.0
+		float_text(player.x, player.z, "+50", Color(0.74, 0.88, 0.68))
+		return true
+	var costs = {"slash": 0.0, "fire": 18.0, "mend": 25.0, "dash": 12.0}
+	var cds = {"slash": 0.6, "fire": 3.0, "mend": 10.0, "dash": 1.8}
+	if not costs.has(id):
+		return false
+	if player.energy < costs[id]:
+		notice("Not enough focus. It regenerates while you fight.")
+		return false
+	if id == "slash" or id == "fire":
+		var reach = 2.4 if id == "slash" else 12.0
+		var e = enemy_by_id(target_id)
+		if e.is_empty() or e.dead or dist(player.x, player.z, e.x, e.z) > reach:
+			e = nearest_enemy(reach)
+		if e.is_empty() or dist(player.x, player.z, e.x, e.z) > reach:
+			if id == "fire":
+				notice("Select an enemy within Firebrand range.")
+			return false
+		player.face = atan2(e.x - player.x, e.z - player.z)
+		target_id = e.id
+		if id == "fire":
+			var first = heat < 1.0
+			heat = min(100.0, heat + 18.0)
+			fire_fx = {"x": player.x, "z": player.z, "tx": e.x, "tz": e.z, "life": 0.28}
+			if first:
+				notice("Forbidden fire raises suspicion. Later casts hit harder. At 60, strikes against you hit harder.", "danger")
+			_hit_enemy(e, fire_power(), true)
+		else:
+			slash_fx = 0.18
+			_hit_enemy(e, stats_atk(), false)
+			heat = max(0.0, heat - 2.0)
+	elif id == "mend":
+		if player.hp >= player.max_hp:
+			return false
+		player.hp = min(player.max_hp, player.hp + 38.0)
+		float_text(player.x, player.z, "+38", Color(0.74, 0.88, 0.68))
+	elif id == "dash":
+		player.dash = 0.16
+		player.evade = 0.72
+		path.clear()
+		auto = false
+		float_text(player.x, player.z, "VEILSTEP", Color(0.84, 0.95, 1.0))
+	player.energy -= costs[id]
+	cooldowns[id] = cds[id]
+	return true
+
+func _damage_mult(e: Dictionary) -> float:
+	if e.type != "arbiter":
+		return 1.0
+	return 1.5 if e.recovery > 0.0 else 0.4
+
+func _hit_enemy(e: Dictionary, amount: float, fire: bool) -> void:
+	amount = round(amount * _damage_mult(e))
+	e.hp -= amount
+	e.aggro = true
+	combat = 4.0
+	e.anim = "hit"
+	float_text(e.x, e.z, str(int(amount)), Color(1.0, 0.67, 0.39) if fire else Color(1.0, 0.94, 0.8))
+	shake = max(shake, 0.18 if fire else 0.1)
+	if e.hp <= 0.0:
+		_kill(e)
+
+func _kill(e: Dictionary) -> void:
+	e.dead = true
+	e.hp = 0.0
+	e.windup = 0.0
+	e.mark = {}
+	e.aggro = false
+	e.anim = "death"
+	var xp = 18 if e.type == "wolf" else 120
+	var coins = 7 if e.type == "wolf" else 45
+	player.coins += coins
+	player.xp += xp
+	float_text(e.x, e.z, "+%d XP" % xp, Color(0.91, 0.81, 0.51))
+	if target_id == e.id:
+		target_id = ""
+		auto = false
+	if e.id == "arbiter":
+		quests.arbiter_dead = true
+		quests.complete = true
+		mode = "won"
+		notice("The Conclave road is open.", "gold")
+
+func _hurt(amount: float) -> void:
+	if player.dash > 0.0 or player.evade > 0.0:
+		float_text(player.x, player.z, "Evaded", Color(0.84, 0.95, 1.0))
+		return
+	if heat >= 60.0:
+		amount *= 1.15
+	amount = round(amount)
+	player.hp = max(0.0, player.hp - amount)
+	combat = 5.0
+	shake = max(shake, 0.28)
+	float_text(player.x, player.z, "-%d" % int(amount), Color(1.0, 0.55, 0.49))
+	if player.hp <= 0.0:
+		mode = "fallen"
+		auto = false
+		path.clear()
+		notice("Ash has fallen. Rest returns you to the hearth.")
+
+func in_danger(mark: Dictionary) -> bool:
+	if mark.is_empty():
+		return false
+	var pad := 0.35
+	if mark.get("shape", "circle") == "lane":
+		var ax = mark.x
+		var az = mark.z
+		var dx = cos(mark.angle) * mark.length
+		var dz = sin(mark.angle) * mark.length
+		var t = clamp(((player.x - ax) * dx + (player.z - az) * dz) / max(0.001, dx * dx + dz * dz), 0.0, 1.0)
+		var d = Vector2(player.x - ax - t * dx, player.z - az - t * dz).length()
+		return d < mark.r + pad
+	return dist(player.x, player.z, mark.x, mark.z) < mark.r + pad
+
+func _wolf_plan(e: Dictionary) -> Dictionary:
+	return {"x": player.x, "z": player.z, "r": 1.35, "shape": "circle", "name": "Wolf lunge", "hint": "Leave the marked ground", "duration": 0.7}
+
+func _arbiter_plan(e: Dictionary) -> Dictionary:
+	var sweep = (e.attack_index % 2) == 0
+	var enraged = e.hp < e.max_hp * 0.5
+	var range_m = dist(e.x, e.z, player.x, player.z)
+	var mark = {
+		"x": e.x if sweep and range_m < 6.5 else player.x,
+		"z": e.z if sweep and range_m < 6.5 else player.z,
+		"r": 4.2 if sweep else 2.4,
+		"shape": "circle",
+		"name": "Iron sweep" if sweep else "Judgment",
+		"hint": "Back away from the boss" if sweep and range_m < 6.5 else "Leave the marked ground",
+		"duration": 1.0 if enraged else 1.25,
+	}
+	if enraged and not sweep:
+		mark = {
+			"x": e.x, "z": e.z, "r": 0.85, "length": 12.0,
+			"angle": atan2(player.z - e.z, player.x - e.x),
+			"shape": "lane", "name": "Crossing lane",
+			"hint": "Sidestep the Arbiter's lane", "duration": 1.0,
+		}
+	return mark
+
+func _update_enemy(e: Dictionary, dt: float) -> void:
+	if e.dead:
+		return
+	e.wait = max(0.0, e.wait - dt)
+	e.recovery = max(0.0, e.recovery - dt)
+	var reach = 7.5 if e.type == "arbiter" else 6.2
+	if not in_sanctuary() and dist(e.x, e.z, player.x, player.z) < reach:
+		e.aggro = true
+	if in_sanctuary() and e.aggro and e.type != "arbiter":
+		e.aggro = false
+		e.x = e.home_x
+		e.z = e.home_z
+		e.windup = 0.0
+		e.mark = {}
+		return
+	if not e.aggro:
+		e.anim = "idle"
+		if e.hp < e.max_hp:
+			e.hp = min(e.max_hp, e.hp + dt)
+		return
+	var leash = 16.0 if e.type == "wolf" else 18.0
+	if dist(player.x, player.z, e.home_x, e.home_z) > leash or (in_sanctuary() and e.type != "arbiter"):
+		e.aggro = false
+		e.x = e.home_x
+		e.z = e.home_z
+		e.windup = 0.0
+		e.mark = {}
+		return
+	combat = max(combat, 1.0)
+	if e.windup > 0.0:
+		e.anim = "attack_windup"
+		e.windup = max(0.0, e.windup - dt)
+		if e.windup <= 0.0:
+			e.anim = "attack_strike"
+			var dodged = not e.mark.is_empty() and not in_danger(e.mark)
+			if not e.mark.is_empty() and in_danger(e.mark):
+				var atk = 8.0 if e.type == "wolf" else 72.0
+				if e.type == "arbiter" and e.hp < e.max_hp * 0.5:
+					atk += 10.0
+				_hurt(atk)
+			elif dodged:
+				float_text(player.x, player.z, "Evaded", Color(0.84, 0.95, 1.0))
+			e.mark = {}
+			var opening = e.type == "arbiter"
+			e.recovery = 2.4 if opening else (1.7 if dodged else 0.0)
+			e.wait = 2.4 if opening else (1.7 if dodged else 1.25)
+		return
+	if e.recovery > 0.0:
+		e.anim = "idle"
+		return
+	var speed = 3.15 if e.type == "wolf" else 2.55
+	if e.type == "arbiter" and e.hp < e.max_hp * 0.5:
+		speed *= 1.3
+	var d = dist(e.x, e.z, player.x, player.z)
+	var stop = 2.0 if e.type == "wolf" else 3.2
+	if d > stop:
+		var nx = (player.x - e.x) / max(d, 0.001)
+		var nz = (player.z - e.z) / max(d, 0.001)
+		try_move(e, nx * speed * dt, nz * speed * dt)
+		e.face = atan2(nx, nz)
+		e.anim = "run"
+	else:
+		e.anim = "idle"
+		e.face = atan2(player.x - e.x, player.z - e.z)
+	if d <= stop + 0.4 and e.wait <= 0.0:
+		e.mark = _arbiter_plan(e) if e.type == "arbiter" else _wolf_plan(e)
+		e.windup = e.mark.duration
+		e.attack_index += 1
+		e.anim = "attack_windup"
+
+func combat_readout() -> Dictionary:
+	var threat := {}
+	for e in enemies:
+		if e.dead or not e.aggro:
+			continue
+		if e.windup > 0.0 or e.recovery > 0.0 or e.type == "arbiter":
+			if threat.is_empty() or (e.windup > 0.0 and in_danger(e.mark)):
+				threat = e
+	if threat.is_empty():
+		return {}
+	if threat.windup > 0.0 and not threat.mark.is_empty():
+		var clear = not in_danger(threat.mark)
+		return {
+			"tone": "danger",
+			"title": threat.mark.get("name", "Incoming strike"),
+			"text": "%s · %s · %.1fs" % [
+				"Arbiter of the Crossing" if threat.type == "arbiter" else "Ash wolf",
+				"You are clear" if clear else threat.mark.get("hint", "Leave the red circle"),
+				threat.windup,
+			],
+			"progress": threat.windup / max(0.01, threat.mark.get("duration", 0.7)),
+		}
+	if threat.type == "arbiter" and threat.recovery > 0.0:
+		return {"tone": "opening", "title": "Opening — strike now", "text": "Arbiter of the Crossing · +50% damage · %.1fs" % threat.recovery, "progress": threat.recovery / 2.4}
+	if threat.type == "arbiter":
+		var enraged = threat.hp < threat.max_hp * 0.5
+		return {"tone": "guarded", "title": "Enraged · quicker attacks" if enraged else "Guard raised", "text": "Arbiter of the Crossing · Evade, then attack the opening.", "progress": 0.0}
+	return {}
+
+func tick(dt: float, input: Dictionary) -> void:
+	if mode != "playing" or dialogue != "":
+		return
+	dt = min(dt, 0.05)
+	time += dt
+	for k in cooldowns.keys():
+		cooldowns[k] = max(0.0, cooldowns[k] - dt)
+	player.evade = max(0.0, player.evade - dt)
+	combat = max(0.0, combat - dt)
+	player.energy = min(FOCUS_MAX, player.energy + dt * FOCUS_REGEN)
+	if combat <= 0.0:
+		player.hp = min(player.max_hp, player.hp + dt * 3.0)
+	heat = max(0.0, heat - dt * (4.0 if combat > 0.0 else 3.0))
+	slash_fx = max(0.0, slash_fx - dt)
+	if not fire_fx.is_empty():
+		fire_fx.life -= dt
+		if fire_fx.life <= 0.0:
+			fire_fx = {}
+	shake = max(0.0, shake - dt)
+	for f in floats:
+		f.life -= dt
+	floats = floats.filter(func(f): return f.life > 0.0)
+	notices = notices.filter(func(n): return n.until > time)
+
+	var dx = (1.0 if input.get("right", false) else 0.0) - (1.0 if input.get("left", false) else 0.0)
+	var dz = (1.0 if input.get("down", false) else 0.0) - (1.0 if input.get("up", false) else 0.0)
+	player.moving = false
+	if dx != 0.0 or dz != 0.0:
+		player.face = atan2(dx, dz)
+		path.clear()
+		auto = false
+	if player.dash > 0.0:
+		try_move(player, sin(player.face) * DASH_SPEED * dt, cos(player.face) * DASH_SPEED * dt)
+		player.dash = max(0.0, player.dash - dt)
+		player.moving = true
+	elif dx != 0.0 or dz != 0.0:
+		var n = Vector2(dx, dz).normalized()
+		try_move(player, n.x * PLAYER_SPEED * dt, n.y * PLAYER_SPEED * dt)
+		player.moving = true
+	elif auto:
+		var e = enemy_by_id(target_id)
+		if not e.is_empty() and not e.dead:
+			player.face = atan2(e.x - player.x, e.z - player.z)
+			var d = dist(player.x, player.z, e.x, e.z)
+			if d > 2.1:
+				try_move(player, sin(player.face) * PLAYER_SPEED * dt, cos(player.face) * PLAYER_SPEED * dt)
+				player.moving = true
+			else:
+				cast("slash")
+	elif path.size() > 0:
+		var nxt: Vector2 = path[0]
+		var d = dist(player.x, player.z, nxt.x, nxt.y)
+		if d < 0.25:
+			path.pop_front()
+		else:
+			player.face = atan2(nxt.x - player.x, nxt.y - player.z)
+			try_move(player, sin(player.face) * PLAYER_SPEED * dt, cos(player.face) * PLAYER_SPEED * dt)
+			player.moving = true
+	if input.get("attack", false):
+		cast("slash")
+	for e in enemies:
+		_update_enemy(e, dt)
+		if mode == "fallen":
+			break
+	if in_sanctuary() and not enemies.any(func(e): return e.aggro and not e.dead):
+		combat = 0.0
+
+func revive() -> void:
+	mode = "playing"
+	player.x = 0.0
+	player.z = 2.4
+	player.hp = player.max_hp
+	player.energy = FOCUS_MAX
+	combat = 0.0
+	heat = 0.0
+	for e in enemies:
+		e.aggro = false
+		e.windup = 0.0
+		e.mark = {}
+		e.recovery = 0.0
+		if not e.dead:
+			e.x = e.home_x
+			e.z = e.home_z
+			e.hp = e.max_hp
+	notice("Iona pulls you back to the hearth.")

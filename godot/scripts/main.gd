@@ -156,35 +156,27 @@ func _show_help() -> void:
 	panel.position = Vector2(16.0 + safe.w, 16.0 + safe.x)
 	var panel_w = vp.x - 32.0 - safe.w - safe.y
 	var panel_h = vp.y - 32.0 - safe.x - safe.z
-	var font_size = 15 if vp.y < 520.0 or vp.x < 700.0 else 22
-	var help = "Joystick or tap the ground to move. Tap an enemy to target. Steel and Firebrand also hit the nearest foe.\nTwo-finger drag, or hold Orbit and drag, turns the camera. Pinch zooms.\nSteel, Firebrand, Mend, Veilstep, and Draught are the right-hand buttons. Talk speaks or rests.\nLeave red ground before a hit lands. The Arbiter opens for 2.4 seconds after each attack.\nLandscape is wider on a phone. Portrait stays playable." if touch_device else "Move with WASD or click the ground. Click an enemy or press Tab to target.\nArrow keys or middle mouse orbit the camera. Scroll zooms.\nSpace or 1 strikes with Steel. 2 casts Firebrand and raises suspicion.\n3 Mends. 4 Veilsteps through a marked strike. Q drinks a draught.\nE talks or rests at the hearth. Leave red ground before the hit lands.\nThe Arbiter braces, then opens for 2.4 seconds after each attack.\nEsc returns."
-	# Wrapped lines vary with width. Reserve a footer so Back never covers the last sentence.
-	var chars_per_line = max(18.0, (panel_w - 36.0) / (font_size * 0.52))
-	var wrapped = 0.0
-	for line in help.split("\n"):
-		wrapped += max(1.0, ceil(float(line.length()) / chars_per_line))
-	var line_h = float(font_size) + 6.0
-	var footer = 72.0
-	# Word wrap runs longer than the character estimate. Keep spare lines so Back cannot cover the last sentence.
-	var spare = 3.0
-	panel_h = min(panel_h, 18.0 + (wrapped + spare) * line_h + footer)
 	panel.size = Vector2(panel_w, panel_h)
 	root.add_child(panel)
+	var font_size = 15 if vp.y < 520.0 or vp.x < 700.0 else 22
+	var help = "Joystick or tap the ground to move. Tap an enemy to target. Steel and Firebrand also hit the nearest foe.\nTwo-finger drag, or hold Orbit and drag, turns the camera. Pinch zooms.\nSteel, Firebrand, Mend, Veilstep, and Draught are the right-hand buttons. Talk speaks or rests.\nLeave red ground before a hit lands. The Arbiter opens for 2.4 seconds after each attack.\nLandscape is wider on a phone. Portrait stays playable." if touch_device else "Move with WASD or click the ground. Click an enemy or press Tab to target.\nArrow keys or middle mouse orbit the camera. Scroll zooms.\nSpace or 1 strikes with Steel. 2 casts Firebrand and raises suspicion.\n3 Mends. 4 Veilsteps through a marked strike. Q drinks a draught.\nE talks or rests at the hearth. Leave red ground before the hit lands.\nThe Arbiter braces, then opens for 2.4 seconds after each attack.\nEsc returns."
+	# Keep Back pinned. Long help text scrolls instead of pushing the button off a short or tall screen.
+	var footer = 64.0
+	var scroll = ScrollContainer.new()
+	scroll.position = panel.position + Vector2(12, 10)
+	scroll.size = Vector2(panel_w - 24.0, max(48.0, panel_h - footer - 16.0))
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(scroll)
 	var text = _label(help, font_size, Color(0.93, 0.88, 0.76))
-	text.position = panel.position + Vector2(18, 14)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# A Label only wraps when its width is bounded. Minimum size alone lets it grow and clip.
-	var text_w = panel.size.x - 36.0
-	var text_h = panel.size.y - footer - 8.0
-	text.custom_minimum_size = Vector2(text_w, text_h)
-	text.size = Vector2(text_w, text_h)
-	text.clip_text = true
-	root.add_child(text)
-	text.size = Vector2(text_w, text_h)
+	text.custom_minimum_size = Vector2(scroll.size.x - 8.0, 0)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(text)
 	var back = _button("Back", _show_title)
 	back.custom_minimum_size = Vector2(160, 44)
 	back.size = Vector2(160, 44)
-	back.position = Vector2(panel.position.x + panel.size.x - 178.0, panel.position.y + panel.size.y - 56.0)
+	back.position = Vector2(panel.position.x + panel.size.x - 178.0, panel.position.y + panel.size.y - 54.0)
 	root.add_child(back)
 
 func _start_game() -> void:
@@ -1660,7 +1652,7 @@ func touch_interact() -> void:
 		_play("ui")
 		return
 	# Phones miss a 2.6 m talk radius easily. Walk to the nearest person, then speak.
-	var aim = sim.nearest_interactable(10.0)
+	var aim = sim.nearest_interactable(16.0)
 	if not aim.is_empty():
 		pending_talk = str(aim.id)
 		sim.walk_to(float(aim.x), float(aim.z))
@@ -1676,6 +1668,20 @@ func _finish_pending_talk() -> void:
 		pending_talk = ""
 		sim.talk(n.id)
 		_play("ui")
+
+func _revive_player() -> void:
+	if sim == null:
+		return
+	sim.revive()
+	pending_talk = ""
+	_hud_sig = ""
+	overlay_sig = ""
+	for key in telegraphs.keys():
+		if telegraphs[key]:
+			telegraphs[key].visible = false
+	if camera and sim:
+		_place_camera_now()
+	_play("ui")
 
 func touch_orbit(relative: Vector2) -> void:
 	cam_yaw -= relative.x * 0.008
@@ -1753,7 +1759,7 @@ func _sync_overlay() -> void:
 		var pos = Vector2((vp.x - w) * 0.5, max(safe.x + 24.0, vp.y * 0.34))
 		_hud_panel(root, pos, Vector2(w, 148))
 		root.add_child(_hud_text("Ash has fallen.", pos + Vector2(20, 18), 22 if vp.x < 520.0 else 24))
-		var b = _button("Return to the hearth", func(): sim.revive())
+		var b = _button("Return to the hearth", _revive_player)
 		b.position = pos + Vector2(20, 76)
 		b.custom_minimum_size = Vector2(w - 40, 48)
 		b.size = Vector2(w - 40, 48)

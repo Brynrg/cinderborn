@@ -85,27 +85,38 @@ func _rebuild() -> void:
 	for i in labels.size():
 		var col = i % cols
 		var row = int(i / cols)
-		var b = _ability(labels[i], ids[i])
+		var b = _ability(labels[i], ids[i], btn)
 		b.position = origin + Vector2(col * (btn + gap), row * (btn + gap))
 		b.size = Vector2(btn, btn)
 		root.add_child(b)
 		_buttons.append(b)
+		var name_l = Label.new()
+		name_l.text = labels[i]
+		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_l.position = Vector2(2, btn * 0.38)
+		name_l.size = Vector2(btn - 4, btn * 0.52)
+		name_l.add_theme_font_size_override("font_size", 10 if btn < 64.0 and labels[i].length() > 6 else 12)
+		name_l.add_theme_color_override("font_color", Color(0.95, 0.90, 0.80))
+		name_l.clip_text = true
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(name_l)
 		var cd = Label.new()
 		cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cd.position = Vector2(0, 4)
-		cd.size = Vector2(btn, 16)
-		cd.add_theme_font_size_override("font_size", 12)
+		cd.position = Vector2(2, 3)
+		cd.size = Vector2(btn - 4, 16)
+		cd.add_theme_font_size_override("font_size", 11)
 		cd.add_theme_color_override("font_color", Color(0.98, 0.86, 0.55))
 		cd.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(cd)
 		_cd_labels.append(cd)
 
-	_talk = _ability("Talk", "talk")
+	_talk = _ability("Talk", "talk", 76.0)
 	_talk.size = Vector2(max(btn + 16.0, 76.0), 48.0)
 	_talk.position = Vector2(origin.x, origin.y - 56.0)
 	root.add_child(_talk)
 
-	_orbit = _ability("Orbit", "orbit")
+	_orbit = _ability("Orbit", "orbit", 72.0)
 	_orbit.size = Vector2(72, 40)
 	_orbit.position = Vector2(joy_c.x + joy_r + 10.0, vp.y - pad_b - 44.0)
 	if portrait and not wide:
@@ -133,9 +144,11 @@ func _disc(root: Control, center: Vector2, radius: float, fill: Color, edge: Col
 	root.add_child(p)
 	return p
 
-func _ability(text: String, id: String) -> Button:
+func _ability(text: String, id: String, width: float) -> Button:
 	var b = Button.new()
-	b.text = text
+	# Ability names are drawn as labels so Firebrand stays on one line
+	# and a cooldown number cannot cover the name.
+	b.text = "" if id != "talk" and id != "orbit" else text
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	var sb = StyleBoxFlat.new()
@@ -147,9 +160,9 @@ func _ability(text: String, id: String) -> Button:
 	b.add_theme_stylebox_override("hover", sb)
 	b.add_theme_stylebox_override("pressed", sb)
 	b.add_theme_color_override("font_color", Color(0.95, 0.90, 0.80))
-	b.add_theme_font_size_override("font_size", 12 if text.length() > 5 else 14)
-	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	b.clip_text = false
+	b.add_theme_font_size_override("font_size", 13 if width >= 72.0 else 12)
+	b.autowrap_mode = TextServer.AUTOWRAP_OFF
+	b.clip_text = true
 	if id == "orbit":
 		pass
 	elif id == "talk":

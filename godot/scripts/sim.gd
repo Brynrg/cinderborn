@@ -124,9 +124,8 @@ func nearest_interactable(limit: float) -> Dictionary:
 	if not quests.met_rook:
 		for n in npcs:
 			if str(n.id) == "rook":
-				var rd = dist(player.x, player.z, n.x, n.z)
-				if rd < limit:
-					return n
+				# The opening talk is Rook even if a missed tap walked Ash toward Sable.
+				return n
 	var best := {}
 	var best_d := limit
 	for n in npcs:
@@ -145,6 +144,9 @@ func nearby_interact() -> Dictionary:
 	var best := {}
 	var best_d := 2.6
 	for n in npcs:
+		# Until Rook has spoken, Talk should not open Sable or Iona just because Ash wandered close.
+		if not quests.met_rook and str(n.id) != "rook":
+			continue
 		var d = dist(player.x, player.z, n.x, n.z)
 		if d < best_d:
 			best_d = d
@@ -649,11 +651,17 @@ func revive() -> void:
 	auto = false
 	path.clear()
 	notices.clear()
+	floats.clear()
+	slash_fx = 0.0
+	fire_fx = {}
+	shake = 0.0
+	dialogue = ""
 	for e in enemies:
 		e.aggro = false
 		e.windup = 0.0
 		e.mark = {}
 		e.recovery = 0.0
+		e.anim = "idle"
 		if not e.dead:
 			e.x = e.home_x
 			e.z = e.home_z

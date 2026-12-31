@@ -118,8 +118,8 @@ func _rebuild() -> void:
 		_cd_labels.append(cd)
 
 	_talk = _ability("Talk", "talk", 76.0)
-	_talk.size = Vector2(max(btn + 16.0, 76.0), 48.0)
-	_talk.position = Vector2(origin.x, origin.y - 56.0)
+	_talk.size = Vector2(max(btn + 28.0, 96.0), 52.0)
+	_talk.position = Vector2(origin.x, origin.y - 60.0)
 	root.add_child(_talk)
 
 	_orbit = _ability("Orbit", "orbit", 72.0)

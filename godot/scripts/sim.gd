@@ -10,6 +10,7 @@ const PLAYER_SPEED := 5.4
 const DASH_SPEED := 16.0
 const FOCUS_MAX := 80.0
 const FOCUS_REGEN := 7.0
+const CAMP_TENTS := [Vector2(-5.2, -3.4), Vector2(5.6, -3.8), Vector2(-6.0, 4.2), Vector2(6.4, 4.6)]
 
 var time := 0.0
 var mode := "playing" # playing, fallen, won
@@ -49,10 +50,10 @@ var station := {"id": "station", "name": "Camp forge", "x": -1.6, "z": -4.8, "ki
 func _init() -> void:
 	_refresh_vitals(true)
 	nodes = [
-		_node("herb-camp", "herb", "Silverleaf", -4.6, 5.2, "foraging", "silverleaf", 1),
+		_node("herb-camp", "herb", "Silverleaf", -4.0, 0.8, "foraging", "silverleaf", 1),
 		_node("herb-road", "herb", "Silverleaf", 17.5, 5.0, "foraging", "silverleaf", 1),
 		_node("herb-bend", "herb", "Silverleaf", 31.0, -5.4, "foraging", "silverleaf", 1),
-		_node("ore-camp", "ore", "Scrap ore", 7.6, -2.4, "mining", "scrap_ore", 1),
+		_node("ore-camp", "ore", "Scrap ore", 7.4, -1.4, "mining", "scrap_ore", 1),
 		_node("ore-road", "ore", "Scrap ore", 23.0, -6.2, "mining", "scrap_ore", 1),
 		_node("ore-bend", "ore", "Scrap ore", 35.5, 5.8, "mining", "scrap_ore", 1),
 		_node("ore-ember", "ore", "Ember ore", 57.5, 6.2, "mining", "ember_ore", 3),
@@ -209,17 +210,16 @@ func nearby_interact() -> Dictionary:
 			best = n
 	# A person in reach wins over the hearth. The fire sits in the middle of camp,
 	# and Rest should not steal Talk while Rook, Iona, or Sable is close enough.
-	if not best.is_empty():
-		return best
+	# A gather node or the forge still wins when Ash is standing on it.
 	for node in nodes:
 		var nd = dist(player.x, player.z, node.x, node.z)
 		if nd < best_d:
 			best_d = nd
 			best = node
-	var sd = dist(player.x, player.z, station.x, station.z)
-	if sd < 2.6 and sd < best_d:
+	var station_d = dist(player.x, player.z, station.x, station.z)
+	if station_d < 2.6 and station_d < best_d:
 		best = station
-		best_d = sd
+		best_d = station_d
 	if not best.is_empty():
 		return best
 	var hd = dist(player.x, player.z, hearth.x, hearth.z)
@@ -286,21 +286,37 @@ func talk(id: String) -> bool:
 		notice("Rested · health, focus and three potions restored.")
 		dirty = true
 		return true
-	var n = nearby_interact()
-	if n.is_empty() or n.id != id:
-		notice("Move closer to interact.")
-		return false
-	if str(n.get("kind", "")) == "herb" or str(n.get("kind", "")) == "ore":
-		return gather(str(n.id))
-	if str(n.id) == "station":
+	# Honor the clicked target. A nearer person should not cancel a gather or the forge.
+	for node in nodes:
+		if str(node.id) != id:
+			continue
+		if dist(player.x, player.z, node.x, node.z) > 2.6:
+			notice("Move closer to interact.")
+			return false
+		return gather(id)
+	if id == "station":
+		if dist(player.x, player.z, station.x, station.z) > 2.6:
+			notice("Move closer to interact.")
+			return false
 		craft_open = true
 		auto = false
 		path.clear()
 		return true
-	dialogue = id
-	auto = false
-	path.clear()
-	return true
+	for n in npcs:
+		if str(n.id) != id:
+			continue
+		if not quests.met_rook and id != "rook":
+			notice("Speak to Rook first.")
+			return false
+		if dist(player.x, player.z, n.x, n.z) > 2.6:
+			notice("Move closer to interact.")
+			return false
+		dialogue = id
+		auto = false
+		path.clear()
+		return true
+	notice("Move closer to interact.")
+	return false
 
 func gather(id: String) -> bool:
 	for node in nodes:
@@ -392,7 +408,7 @@ func blocked(x: float, z: float) -> bool:
 	if x > 40.0 and x < 48.0 and abs(z) > BRIDGE_HALF:
 		return true
 	# Tent footprints.
-	for t in [Vector2(-5.2, -3.4), Vector2(5.6, -3.8), Vector2(-6.0, 4.2), Vector2(6.4, 4.6)]:
+	for t in CAMP_TENTS:
 		if Vector2(x, z).distance_to(t) < 1.5:
 			return true
 	# Arena pillars.
@@ -403,6 +419,22 @@ func blocked(x: float, z: float) -> bool:
 		if Vector2(x, z).distance_to(Vector2(px, pz)) < 0.9:
 			return true
 	return false
+
+func _tent_on_segment(a: Vector2, b: Vector2) -> Vector2:
+	var hit := Vector2(INF, INF)
+	var best := 1.7
+	for tent in CAMP_TENTS:
+		var ab = b - a
+		var span = ab.length_squared()
+		var u = 0.0 if span < 0.0001 else clamp((tent - a).dot(ab) / span, 0.0, 1.0)
+		# Ignore a tent the walker is already leaving, or the destination itself.
+		if u < 0.08 or u > 0.92:
+			continue
+		var d = (a + ab * u).distance_to(tent)
+		if d < best:
+			best = d
+			hit = tent
+	return hit
 
 func walk_to(x: float, z: float) -> void:
 	# A click on the river means "cross the bridge". The water is not walkable.
@@ -419,6 +451,25 @@ func walk_to(x: float, z: float) -> void:
 		else:
 			path.append(Vector2(48.8, 0.0))
 			path.append(Vector2(39.2, 0.0))
+	# Straight clicks across camp can catch a tent. Step around it.
+	var cursor = start if path.is_empty() else path[path.size() - 1]
+	for _i in 4:
+		var tent = _tent_on_segment(cursor, dest)
+		if tent.x == INF:
+			break
+		var dir = dest - cursor
+		if dir.length() < 0.05:
+			break
+		var side = Vector2(-dir.y, dir.x).normalized()
+		var left = tent + side * 2.35
+		var right = tent - side * 2.35
+		var pick = left
+		if blocked(left.x, left.y) or (not blocked(right.x, right.y) and cursor.distance_to(right) < cursor.distance_to(left)):
+			pick = right
+		if blocked(pick.x, pick.y):
+			break
+		path.append(pick)
+		cursor = pick
 	path.append(dest)
 	auto = false
 
@@ -558,7 +609,7 @@ func _shoot() -> bool:
 		return false
 	player.face = atan2(e.x - player.x, e.z - player.z)
 	target_id = e.id
-	arrow_fx = {"x": player.x, "z": player.z, "tx": e.x, "tz": e.z, "life": 0.28, "span": 0.28}
+	arrow_fx = {"x": player.x, "z": player.z, "tx": e.x, "tz": e.z, "life": 0.62, "span": 0.62}
 	_hit_enemy(e, stats_bow(), false)
 	grant_skill("archery", 8)
 	heat = max(0.0, heat - 1.0)

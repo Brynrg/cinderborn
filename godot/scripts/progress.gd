@@ -36,6 +36,25 @@ var worn := {"weapon": "worn_blade", "armor": "travel_cloth", "bow": ""}
 var style := "melee"
 var level_ups: Array = []
 
+const RECIPES := [
+	{"id": "draught", "name": "Healing draught", "trade": "remedies", "need": 1, "cost": {"silverleaf": 2}, "give": "potion"},
+	{"id": "scrap_blade", "name": "Scrap iron blade", "trade": "smithing", "need": 1, "cost": {"scrap_ore": 2}, "give": "scrap_blade"},
+	{"id": "scrap_mail", "name": "Scrap iron mail", "trade": "smithing", "need": 1, "cost": {"scrap_ore": 2}, "give": "scrap_mail"},
+	{"id": "road_bow", "name": "Road bow", "trade": "smithing", "need": 2, "cost": {"scrap_ore": 3}, "give": "road_bow"},
+	{"id": "ember_blade", "name": "Embersteel blade", "trade": "smithing", "need": 4, "cost": {"scrap_ore": 2, "ember_ore": 1}, "give": "ember_blade"},
+	{"id": "ember_mail", "name": "Embersteel mail", "trade": "smithing", "need": 4, "cost": {"scrap_ore": 3, "ember_ore": 1}, "give": "ember_mail"},
+	{"id": "ember_bow", "name": "Embersteel bow", "trade": "smithing", "need": 4, "cost": {"scrap_ore": 2, "ember_ore": 1}, "give": "ember_bow"},
+]
+
+func can_craft(recipe: Dictionary) -> bool:
+	if level_of(str(recipe.trade)) < int(recipe.need):
+		return false
+	var cost: Dictionary = recipe.cost
+	for item in cost.keys():
+		if count_item(str(item)) < int(cost[item]):
+			return false
+	return true
+
 func _init() -> void:
 	reset()
 

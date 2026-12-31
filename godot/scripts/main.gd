@@ -167,7 +167,7 @@ func _show_help() -> void:
 	panel.size = Vector2(panel_w, panel_h)
 	root.add_child(panel)
 	var font_size = 15 if vp.y < 520.0 or vp.x < 700.0 else 22
-	var help = "Joystick or tap the ground to move. Tap an enemy to target. Steel and Firebrand also hit the nearest foe.\nTwo-finger drag, or hold Orbit and drag, turns the camera. Pinch zooms.\nSteel, Firebrand, Mend, Veilstep, and Draught are the right-hand buttons. Talk speaks or rests.\nSkills opens the skill list. Swordplay, Fire, Stealth, and Endurance rise when you use them.\nLeave red ground before a hit lands. The Arbiter opens for 2.4 seconds after each attack.\nLandscape is wider on a phone. Portrait stays playable." if touch_device else "Move with WASD or click the ground. Click an enemy or press Tab to target.\nArrow keys or middle mouse orbit the camera. Scroll zooms.\nSpace or 1 strikes with Steel. 2 casts Firebrand and raises suspicion.\n3 Mends. 4 Veilsteps through a marked strike. Q drinks a draught.\nE talks or rests at the hearth. K opens skills. Skills rise as you use them.\nLeave red ground before the hit lands.\nThe Arbiter braces, then opens for 2.4 seconds after each attack.\nEsc returns."
+	var help = "Joystick or tap the ground to move. Tap an enemy to target. Steel and Firebrand also hit the nearest foe.\nTwo-finger drag, or hold Orbit and drag, turns the camera. Pinch zooms.\nSteel, Firebrand, Mend, Veilstep, and Draught are the right-hand buttons. Talk speaks or rests.\nSkills opens the skill list. Swordplay, Fire, Stealth, and Endurance rise when you use them. Gather silverleaf and ore, then craft at the camp forge.\nLeave red ground before a hit lands. The Arbiter opens for 2.4 seconds after each attack.\nLandscape is wider on a phone. Portrait stays playable." if touch_device else "Move with WASD or click the ground. Click an enemy or press Tab to target.\nArrow keys or middle mouse orbit the camera. Scroll zooms.\nSpace or 1 strikes with Steel. 2 casts Firebrand and raises suspicion.\n3 Mends. 4 Veilsteps through a marked strike. Q drinks a draught.\nE talks, gathers, crafts, or rests. K opens skills. Skills rise as you use them.\nLeave red ground before the hit lands.\nThe Arbiter braces, then opens for 2.4 seconds after each attack.\nEsc returns."
 	# Keep Back pinned. Long help text scrolls instead of pushing the button off a short or tall screen.
 	var footer = 64.0
 	var scroll = ScrollContainer.new()
@@ -645,6 +645,7 @@ func _spawn_actors() -> void:
 		actors[e.id] = _make_actor(path, e.x, e.z, sc)
 		if e.type == "arbiter":
 			_nameplate(actors[e.id], "Arbiter of the Crossing", 3.15)
+	_spawn_trade_nodes()
 	click_marker = MeshInstance3D.new()
 	var torus = TorusMesh.new()
 	torus.inner_radius = 0.28
@@ -757,6 +758,49 @@ func _spawn_actors() -> void:
 	fire_was_active = false
 	fire_burst_life = 0.0
 
+func _spawn_trade_nodes() -> void:
+	for node in sim.nodes:
+		var marker = Node3D.new()
+		marker.position = Vector3(node.x, _height(node.x, node.z), node.z)
+		world.add_child(marker)
+		actors[node.id] = marker
+		if node.kind == "herb":
+			_instance_model("res://assets/models/bush.glb", marker.position, 0.4, 0.7)
+			var bloom = MeshInstance3D.new()
+			var ball = SphereMesh.new()
+			ball.radius = 0.16
+			ball.height = 0.28
+			bloom.mesh = ball
+			bloom.position = Vector3(0, 0.55, 0)
+			var bm = StandardMaterial3D.new()
+			bm.albedo_color = Color(0.42, 0.72, 0.38)
+			bm.emission_enabled = true
+			bm.emission = Color(0.28, 0.55, 0.22)
+			bm.emission_energy_multiplier = 0.6
+			bloom.material_override = bm
+			marker.add_child(bloom)
+		else:
+			var rock = _instance_model("res://assets/models/rock.glb", marker.position, 0.3, 1.15 if node.item == "ember_ore" else 0.95)
+			rock.name = "ore-" + str(node.id)
+		_nameplate(marker, str(node.name), 1.35)
+	var forge = Node3D.new()
+	forge.position = Vector3(sim.station.x, _height(sim.station.x, sim.station.z), sim.station.z)
+	world.add_child(forge)
+	actors["station"] = forge
+	_instance_model("res://assets/models/crate.glb", forge.position + Vector3(-0.6, 0, 0.2), 0.2)
+	var anvil = MeshInstance3D.new()
+	var block = BoxMesh.new()
+	block.size = Vector3(0.7, 0.38, 0.42)
+	anvil.mesh = block
+	anvil.position = Vector3(0.15, 0.28, 0)
+	var am = StandardMaterial3D.new()
+	am.albedo_color = Color(0.38, 0.36, 0.34)
+	am.metallic = 0.4
+	am.roughness = 0.55
+	anvil.material_override = am
+	forge.add_child(anvil)
+	_nameplate(forge, "Camp forge", 1.5)
+
 func _make_actor(path: String, x: float, z: float, scale: float) -> Node3D:
 	var node = _instance_model(path, Vector3(x, _height(x, z), z), 0.0, scale)
 	return node
@@ -865,7 +909,7 @@ func _process(dt: float) -> void:
 	_finish_pending_talk()
 	_sync_overlay()
 	if touch_controls:
-		touch_controls.visible = touch_ui and playing and sim != null and sim.dialogue == "" and sim.mode == "playing" and not skills_open
+		touch_controls.visible = touch_ui and playing and sim != null and sim.dialogue == "" and sim.mode == "playing" and not skills_open and not sim.craft_open
 		if touch_controls.visible:
 			touch_controls.refresh()
 	_maybe_capture()
@@ -945,6 +989,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				if skills_open:
 					_toggle_skills()
 					return
+				if sim.craft_open:
+					sim.craft_open = false
+					_hud_sig = ""
+					return
 				_write_save()
 				playing = false
 				_show_title()
@@ -968,7 +1016,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		cam_pitch = clamp(cam_pitch + event.relative.y * 0.006, 0.38, 0.92)
 
 func _click_world(screen: Vector2) -> void:
-	if sim == null or sim.mode != "playing" or sim.dialogue != "" or skills_open:
+	if sim == null or sim.mode != "playing" or sim.dialogue != "" or skills_open or sim.craft_open:
 		return
 	var from = camera.project_ray_origin(screen)
 	var dir = camera.project_ray_normal(screen)
@@ -1013,6 +1061,26 @@ func _click_world(screen: Vector2) -> void:
 			click_marker.visible = true
 			click_marker.position = Vector3(npc_pos.x, _height(npc_pos.x, npc_pos.z) + 0.05, npc_pos.z)
 		return
+	var spots: Array = sim.nodes.duplicate()
+	spots.append(sim.station)
+	for spot in spots:
+		var spos = Vector3(spot.x, _height(spot.x, spot.z) + 0.6, spot.z)
+		var sto = spos - from
+		var st = sto.dot(dir)
+		if st < 0.0:
+			continue
+		var sclosest = from + dir * st
+		if sclosest.distance_to(spos) < 1.1:
+			var near_spot = sim.nearby_interact()
+			if not near_spot.is_empty() and str(near_spot.id) == str(spot.id):
+				sim.talk(str(spot.id))
+				_play("ui")
+			else:
+				sim.walk_to(float(spot.x), float(spot.z))
+				pending_talk = str(spot.id)
+				click_marker.visible = true
+				click_marker.position = Vector3(spot.x, _height(spot.x, spot.z) + 0.05, spot.z)
+			return
 	if abs(dir.y) < 0.001:
 		return
 	var tground = -from.y / dir.y
@@ -1283,7 +1351,7 @@ func _hud_signature() -> String:
 		cds += "%.1f," % float(sim.cooldowns[id])
 	var vp = get_viewport().get_visible_rect().size
 	var tip = narrow_tip_visible()
-	return "%d|%d|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
+	return "%d|%d|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
 		int(ceil(sim.player.hp)),
 		int(sim.player.energy),
 		int(sim.heat),
@@ -1300,6 +1368,9 @@ func _hud_signature() -> String:
 		sim.dialogue,
 		sim.mode,
 		str(skills_open),
+		str(sim.craft_open),
+		str(sim.progress.count_item("silverleaf")),
+		str(sim.progress.count_item("scrap_ore")),
 		toast_text if Time.get_ticks_msec() < toast_until else "",
 		str(sim.progress.level_of("swordplay")),
 		str(sim.progress.xp_of("swordplay")),
@@ -1444,7 +1515,14 @@ func _draw_hud() -> void:
 				root.add_child(_hud_text("%.1f" % cd, Vector2(x + slot - 28.0, bar_y + 2), 11))
 	var near = sim.nearby_interact()
 	if not near.is_empty() and sim.dialogue == "" and not touch_ui:
-		var prompt = _hud_text("E  %s" % ("Rest at hearth" if near.id == "hearth" else "Speak to %s" % near.name), Vector2(left, vh - 148.0 - safe.z), 15)
+		var verb = "Speak to %s" % near.name
+		if near.id == "hearth":
+			verb = "Rest at hearth"
+		elif str(near.get("kind", "")) == "herb" or str(near.get("kind", "")) == "ore":
+			verb = "Gather %s" % near.name
+		elif str(near.id) == "station":
+			verb = "Use the camp forge"
+		var prompt = _hud_text("E  %s" % verb, Vector2(left, vh - 148.0 - safe.z), 15)
 		prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		prompt.custom_minimum_size = Vector2(vw - left - 12.0 - safe.y, 20)
 		root.add_child(prompt)
@@ -1485,6 +1563,8 @@ func _draw_hud() -> void:
 		root.add_child(toast)
 	if skills_open:
 		_draw_skills_panel(root, vw, vh, safe)
+	if sim.craft_open:
+		_draw_craft_panel(root, vw, vh, safe)
 
 func _watch_skills(dt: float) -> void:
 	if sim == null:
@@ -1525,7 +1605,7 @@ func _draw_skills_panel(root: Control, vw: float, vh: float, safe: Vector4) -> v
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(dim)
 	var w = min(420.0, vw - 24.0 - safe.w - safe.y)
-	var h = min(vh - 24.0 - safe.x - safe.z, 430.0)
+	var h = min(vh - 24.0 - safe.x - safe.z, 520.0)
 	var pos = Vector2((vw - w) * 0.5, max(safe.x + 12.0, (vh - h) * 0.5))
 	_hud_panel(root, pos, Vector2(w, h))
 	root.add_child(_hud_text("Skills", pos + Vector2(16, 12), 20))
@@ -1539,7 +1619,7 @@ func _draw_skills_panel(root: Control, vw: float, vh: float, safe: Vector4) -> v
 	list.custom_minimum_size = Vector2(scroll.size.x - 8.0, 0)
 	list.add_theme_constant_override("separation", 8)
 	scroll.add_child(list)
-	for id in sim.progress.SKILLS:
+	for id in sim.progress.SKILLS + sim.progress.TRADES:
 		var row = VBoxContainer.new()
 		var lv = sim.progress.level_of(id)
 		var need = sim.progress.xp_to_next(lv)
@@ -1559,6 +1639,66 @@ func _draw_skills_panel(root: Control, vw: float, vh: float, safe: Vector4) -> v
 		row.add_child(track)
 		list.add_child(row)
 	var close = _button("Close", _toggle_skills)
+	close.position = Vector2(pos.x + w - 132.0, pos.y + h - 52.0)
+	close.custom_minimum_size = Vector2(116, 40)
+	close.size = Vector2(116, 40)
+	close.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(close)
+
+func _close_craft() -> void:
+	if sim:
+		sim.craft_open = false
+	_hud_sig = ""
+
+func _craft_recipe(recipe_id: String) -> void:
+	if sim and sim.craft(recipe_id):
+		_play("ui")
+	_hud_sig = ""
+
+func _draw_craft_panel(root: Control, vw: float, vh: float, safe: Vector4) -> void:
+	var dim = ColorRect.new()
+	dim.color = Color(0.04, 0.03, 0.03, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var w = min(460.0, vw - 24.0 - safe.w - safe.y)
+	var h = min(vh - 24.0 - safe.x - safe.z, 540.0)
+	var pos = Vector2((vw - w) * 0.5, max(safe.x + 12.0, (vh - h) * 0.5))
+	_hud_panel(root, pos, Vector2(w, h))
+	root.add_child(_hud_text("Camp forge", pos + Vector2(16, 10), 20))
+	var bag = "Silverleaf %d   Scrap %d   Ember %d" % [
+		sim.progress.count_item("silverleaf"),
+		sim.progress.count_item("scrap_ore"),
+		sim.progress.count_item("ember_ore"),
+	]
+	root.add_child(_hud_text(bag, pos + Vector2(16, 38), 13))
+	var scroll = ScrollContainer.new()
+	scroll.position = pos + Vector2(12, 64)
+	scroll.size = Vector2(w - 24.0, h - 128.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(scroll)
+	var list = VBoxContainer.new()
+	list.custom_minimum_size = Vector2(scroll.size.x - 8.0, 0)
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	for recipe in sim.progress.RECIPES:
+		var row = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var cost_bits: Array = []
+		for item in recipe.cost.keys():
+			cost_bits.append("%s %d" % [str(item).replace("_", " "), int(recipe.cost[item])])
+		var info = _label("%s\n%s %d · %s" % [recipe.name, sim.progress.SKILL_NAMES[recipe.trade], int(recipe.need), ", ".join(cost_bits)], 13, Color(0.93, 0.88, 0.76))
+		info.custom_minimum_size = Vector2(w - 150.0, 40)
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(info)
+		var rid = str(recipe.id)
+		var craft_btn = _button("Craft", func(): _craft_recipe(rid))
+		craft_btn.custom_minimum_size = Vector2(88, 40)
+		craft_btn.disabled = not sim.progress.can_craft(recipe)
+		row.add_child(craft_btn)
+		list.add_child(row)
+	var close = _button("Close", _close_craft)
 	close.position = Vector2(pos.x + w - 132.0, pos.y + h - 52.0)
 	close.custom_minimum_size = Vector2(116, 40)
 	close.size = Vector2(116, 40)
@@ -1753,7 +1893,7 @@ func _build_touch() -> void:
 
 func touch_cast(id: String) -> void:
 	_unlock_audio()
-	if sim == null or sim.dialogue != "" or skills_open:
+	if sim == null or sim.dialogue != "" or skills_open or sim.craft_open:
 		return
 	if id == "slash" or id == "fire":
 		if sim.target_id == "" or sim.enemy_by_id(sim.target_id).is_empty():

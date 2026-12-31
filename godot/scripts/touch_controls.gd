@@ -181,7 +181,15 @@ func _refresh_cooldowns() -> void:
 	var near = host.sim.nearby_interact()
 	if _talk:
 		_talk.visible = host.sim.dialogue == ""
-		_talk.text = "Rest" if not near.is_empty() and near.id == "hearth" else "Talk"
+		var verb = "Talk"
+		if not near.is_empty():
+			if near.id == "hearth":
+				verb = "Rest"
+			elif str(near.get("kind", "")) == "herb" or str(near.get("kind", "")) == "ore":
+				verb = "Gather"
+			elif str(near.id) == "station":
+				verb = "Craft"
+		_talk.text = verb
 
 func _on_orbit_input(event: InputEvent) -> void:
 	if not orbit_drag or host == null:

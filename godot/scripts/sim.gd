@@ -40,15 +40,30 @@ var fire_fx := {}
 var shake := 0.0
 var progress = ProgressScript.new()
 var dirty := false
+var craft_open := false
+var nodes: Array = []
+var station := {"id": "station", "name": "Camp forge", "x": -1.6, "z": -4.8, "kind": "station"}
 
 func _init() -> void:
 	_refresh_vitals(true)
+	nodes = [
+		_node("herb-camp", "herb", "Silverleaf", -4.6, 5.2, "foraging", "silverleaf", 1),
+		_node("herb-road", "herb", "Silverleaf", 17.5, 5.0, "foraging", "silverleaf", 1),
+		_node("herb-bend", "herb", "Silverleaf", 31.0, -5.4, "foraging", "silverleaf", 1),
+		_node("ore-camp", "ore", "Scrap ore", 7.6, -2.4, "mining", "scrap_ore", 1),
+		_node("ore-road", "ore", "Scrap ore", 23.0, -6.2, "mining", "scrap_ore", 1),
+		_node("ore-bend", "ore", "Scrap ore", 35.5, 5.8, "mining", "scrap_ore", 1),
+		_node("ore-ember", "ore", "Ember ore", 57.5, 6.2, "mining", "ember_ore", 3),
+	]
 	enemies = [
 		_enemy("wolf-a", "wolf", 20.0, 3.2),
 		_enemy("wolf-b", "wolf", 25.5, -2.6),
 		_enemy("wolf-c", "wolf", 30.0, 2.4),
 		_enemy("arbiter", "arbiter", 68.0, 0.0),
 	]
+
+func _node(id: String, kind: String, node_name: String, x: float, z: float, skill: String, item: String, need: int) -> Dictionary:
+	return {"id": id, "kind": kind, "name": node_name, "x": x, "z": z, "skill": skill, "item": item, "need": need, "ready": 0.0}
 
 func _enemy(id: String, type: String, x: float, z: float) -> Dictionary:
 	var hp := 68.0 if type == "wolf" else 640.0
@@ -160,6 +175,17 @@ func nearest_interactable(limit: float) -> Dictionary:
 			best = n
 	if not best.is_empty():
 		return best
+	for node in nodes:
+		var nd = dist(player.x, player.z, node.x, node.z)
+		if nd < best_d:
+			best_d = nd
+			best = node
+	var sd = dist(player.x, player.z, station.x, station.z)
+	if sd < best_d:
+		best_d = sd
+		best = station
+	if not best.is_empty():
+		return best
 	var hd = dist(player.x, player.z, hearth.x, hearth.z)
 	if hd < limit:
 		return hearth
@@ -178,6 +204,17 @@ func nearby_interact() -> Dictionary:
 			best = n
 	# A person in reach wins over the hearth. The fire sits in the middle of camp,
 	# and Rest should not steal Talk while Rook, Iona, or Sable is close enough.
+	if not best.is_empty():
+		return best
+	for node in nodes:
+		var nd = dist(player.x, player.z, node.x, node.z)
+		if nd < best_d:
+			best_d = nd
+			best = node
+	var sd = dist(player.x, player.z, station.x, station.z)
+	if sd < 2.6 and sd < best_d:
+		best = station
+		best_d = sd
 	if not best.is_empty():
 		return best
 	var hd = dist(player.x, player.z, hearth.x, hearth.z)
@@ -247,10 +284,64 @@ func talk(id: String) -> bool:
 	if n.is_empty() or n.id != id:
 		notice("Move closer to interact.")
 		return false
+	if str(n.get("kind", "")) == "herb" or str(n.get("kind", "")) == "ore":
+		return gather(str(n.id))
+	if str(n.id) == "station":
+		craft_open = true
+		auto = false
+		path.clear()
+		return true
 	dialogue = id
 	auto = false
 	path.clear()
 	return true
+
+func gather(id: String) -> bool:
+	for node in nodes:
+		if str(node.id) != id:
+			continue
+		if dist(player.x, player.z, node.x, node.z) > 2.6:
+			notice("Move closer to gather.")
+			return false
+		if float(node.ready) > time:
+			notice("%s is still growing back." % node.name)
+			return false
+		if progress.level_of(str(node.skill)) < int(node.need):
+			notice("%s needs %s %d." % [node.name, progress.SKILL_NAMES[node.skill], int(node.need)])
+			return false
+		progress.add_item(str(node.item), 1)
+		node.ready = time + 16.0
+		grant_skill(str(node.skill), 12)
+		notice("Gathered %s." % node.name, "gold")
+		dirty = true
+		return true
+	return false
+
+func craft(recipe_id: String) -> bool:
+	if not craft_open:
+		notice("Use the camp forge to craft.")
+		return false
+	for recipe in progress.RECIPES:
+		if str(recipe.id) != recipe_id:
+			continue
+		if progress.level_of(str(recipe.trade)) < int(recipe.need):
+			notice("%s needs %s %d." % [recipe.name, progress.SKILL_NAMES[recipe.trade], int(recipe.need)])
+			return false
+		if not progress.can_craft(recipe):
+			notice("Not enough materials for %s." % recipe.name)
+			return false
+		var cost: Dictionary = recipe.cost
+		for item in cost.keys():
+			progress.take_item(str(item), int(cost[item]))
+		if str(recipe.give) == "potion":
+			player.potions += 1
+		else:
+			progress.add_item(str(recipe.give), 1)
+		grant_skill(str(recipe.trade), 14)
+		notice("Crafted %s." % recipe.name, "gold")
+		dirty = true
+		return true
+	return false
 
 func choose(choice_id: String) -> void:
 	if dialogue == "":
@@ -343,7 +434,7 @@ func try_move(ent: Dictionary, dx: float, dz: float) -> void:
 		_slide_to_bridge(ent, abs(dz))
 
 func cast(id: String) -> bool:
-	if mode != "playing" or dialogue != "":
+	if mode != "playing" or dialogue != "" or craft_open:
 		return false
 	if cooldowns.get(id, 0.0) > 0.0:
 		if id == "dash" and (notices.is_empty() or notices[0].text != "Veilstep is still recovering. Step out of the red circle."):
@@ -605,7 +696,7 @@ func combat_readout() -> Dictionary:
 	return {}
 
 func tick(dt: float, input: Dictionary) -> void:
-	if mode != "playing" or dialogue != "":
+	if mode != "playing" or dialogue != "" or craft_open:
 		return
 	# Keep real time when a phone hitch drops below 20 fps. A 50 ms cap made
 	# movement and combat run in slow motion on those frames.
@@ -693,6 +784,7 @@ func revive() -> void:
 	fire_fx = {}
 	shake = 0.0
 	dialogue = ""
+	craft_open = false
 	for e in enemies:
 		e.aggro = false
 		e.windup = 0.0

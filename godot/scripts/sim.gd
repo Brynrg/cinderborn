@@ -1,6 +1,8 @@
 extends RefCounted
 class_name SliceSim
 
+const ProgressScript = preload("res://scripts/progress.gd")
+
 ## Real-time slice rules ported from the Canvas RPG: movement, targeting,
 ## Steel, Firebrand, Mend, Veilstep, focus, suspicion, telegraphs, Arbiter pattern.
 
@@ -36,8 +38,11 @@ var hearth := {"id": "hearth", "name": "Refugee hearth", "x": 0.0, "z": 0.0}
 var slash_fx := 0.0
 var fire_fx := {}
 var shake := 0.0
+var progress = ProgressScript.new()
+var dirty := false
 
 func _init() -> void:
+	_refresh_vitals(true)
 	enemies = [
 		_enemy("wolf-a", "wolf", 20.0, 3.2),
 		_enemy("wolf-b", "wolf", 25.5, -2.6),
@@ -69,10 +74,30 @@ func float_text(x, z, text, color) -> void:
 	floats.append({"x": x, "z": z, "text": text, "color": color, "life": 1.1})
 
 func stats_atk() -> float:
-	return 10.0 + (player.level - 1) * 2.0
+	return 10.0 + (progress.level_of("swordplay") - 1) * 2.0
 
 func stats_fire() -> float:
-	return 26.0 + (player.level - 1) * 3.0
+	return 26.0 + (progress.level_of("fire") - 1) * 3.0
+
+func _refresh_vitals(fill: bool) -> void:
+	var endurance = progress.level_of("endurance")
+	player.max_hp = 100.0 + (endurance - 1) * 8.0
+	player.level = progress.combat_level()
+	if fill:
+		player.hp = player.max_hp
+	else:
+		player.hp = min(player.hp, player.max_hp)
+
+func grant_skill(id: String, amount: int) -> void:
+	var ups = progress.grant(id, amount)
+	player.level = progress.combat_level()
+	if id == "endurance" and ups.size() > 0:
+		_refresh_vitals(false)
+		player.hp = min(player.max_hp, player.hp + 8.0)
+	for note in ups:
+		notice(note, "gold")
+		float_text(player.x, player.z, note, Color(0.95, 0.84, 0.42))
+	dirty = true
 
 func fire_power() -> float:
 	return stats_fire() * (1.0 + min(100.0, heat) / 250.0)
@@ -216,6 +241,7 @@ func talk(id: String) -> bool:
 		player.potions = max(player.potions, 3)
 		heat = 0.0
 		notice("Rested · health, focus and three potions restored.")
+		dirty = true
 		return true
 	var n = nearby_interact()
 	if n.is_empty() or n.id != id:
@@ -234,6 +260,7 @@ func choose(choice_id: String) -> void:
 		quests.accepted = true
 		player.xp += 15
 		notice("Quest accepted · The eastern crossing", "gold")
+		dirty = true
 	if choice_id == "buy-potion":
 		if player.coins < 8:
 			notice("Not enough crowns.")
@@ -329,6 +356,7 @@ func cast(id: String) -> bool:
 		player.hp = min(player.max_hp, player.hp + 50.0)
 		cooldowns.potion = 8.0
 		float_text(player.x, player.z, "+50", Color(0.74, 0.88, 0.68))
+		grant_skill("endurance", 4)
 		return true
 	var costs = {"slash": 0.0, "fire": 18.0, "mend": 25.0, "dash": 12.0}
 	var cds = {"slash": 0.6, "fire": 3.0, "mend": 10.0, "dash": 1.8}
@@ -355,21 +383,25 @@ func cast(id: String) -> bool:
 			if first:
 				notice("Forbidden fire raises suspicion. Later casts hit harder. At 60, strikes against you hit harder.", "danger")
 			_hit_enemy(e, fire_power(), true)
+			grant_skill("fire", 10)
 		else:
 			slash_fx = 0.18
 			_hit_enemy(e, stats_atk(), false)
 			heat = max(0.0, heat - 2.0)
+			grant_skill("swordplay", 8)
 	elif id == "mend":
 		if player.hp >= player.max_hp:
 			return false
 		player.hp = min(player.max_hp, player.hp + 38.0)
 		float_text(player.x, player.z, "+38", Color(0.74, 0.88, 0.68))
+		grant_skill("endurance", 6)
 	elif id == "dash":
 		player.dash = 0.16
-		player.evade = 0.72
+		player.evade = 0.72 + (progress.level_of("stealth") - 1) * 0.04
 		path.clear()
 		auto = false
 		float_text(player.x, player.z, "VEILSTEP", Color(0.84, 0.95, 1.0))
+		grant_skill("stealth", 10)
 	player.energy -= costs[id]
 	cooldowns[id] = cds[id]
 	return true
@@ -388,9 +420,9 @@ func _hit_enemy(e: Dictionary, amount: float, fire: bool) -> void:
 	float_text(e.x, e.z, str(int(amount)), Color(1.0, 0.67, 0.39) if fire else Color(1.0, 0.94, 0.8))
 	shake = max(shake, 0.18 if fire else 0.1)
 	if e.hp <= 0.0:
-		_kill(e)
+		_kill(e, fire)
 
-func _kill(e: Dictionary) -> void:
+func _kill(e: Dictionary, fire := false) -> void:
 	e.dead = true
 	e.hp = 0.0
 	e.windup = 0.0
@@ -401,7 +433,9 @@ func _kill(e: Dictionary) -> void:
 	var coins = 7 if e.type == "wolf" else 45
 	player.coins += coins
 	player.xp += xp
+	grant_skill("fire" if fire else "swordplay", 12 if e.type == "wolf" else 28)
 	float_text(e.x, e.z, "+%d XP" % xp, Color(0.91, 0.81, 0.51))
+	dirty = true
 	if target_id == e.id:
 		target_id = ""
 		auto = false
@@ -414,6 +448,7 @@ func _kill(e: Dictionary) -> void:
 func _hurt(amount: float) -> void:
 	if player.dash > 0.0 or player.evade > 0.0:
 		float_text(player.x, player.z, "Evaded", Color(0.84, 0.95, 1.0))
+		grant_skill("stealth", 6)
 		return
 	if heat >= 60.0:
 		amount *= 1.15
@@ -422,6 +457,7 @@ func _hurt(amount: float) -> void:
 	combat = 5.0
 	shake = max(shake, 0.28)
 	float_text(player.x, player.z, "-%d" % int(amount), Color(1.0, 0.55, 0.49))
+	grant_skill("endurance", 6)
 	if player.hp <= 0.0:
 		mode = "fallen"
 		auto = false
@@ -509,6 +545,7 @@ func _update_enemy(e: Dictionary, dt: float) -> void:
 				_hurt(atk)
 			elif dodged:
 				float_text(player.x, player.z, "Evaded", Color(0.84, 0.95, 1.0))
+				grant_skill("stealth", 6)
 			e.mark = {}
 			var opening = e.type == "arbiter"
 			e.recovery = 2.4 if opening else (1.7 if dodged else 0.0)
@@ -666,4 +703,47 @@ func revive() -> void:
 			e.x = e.home_x
 			e.z = e.home_z
 			e.hp = e.max_hp
+	_refresh_vitals(true)
 	notice("Iona pulls you back to the hearth.")
+	dirty = true
+
+func save_blob() -> Dictionary:
+	var dead := []
+	for e in enemies:
+		if e.dead:
+			dead.append(e.id)
+	return {
+		"quests": quests.duplicate(true),
+		"coins": int(player.coins),
+		"potions": int(player.potions),
+		"x": player.x,
+		"z": player.z,
+		"dead": dead,
+		"mode": mode,
+	}
+
+func load_blob(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	if not progress.from_dict(data):
+		return
+	_refresh_vitals(true)
+	var saved_quests = data.get("quests", {})
+	if typeof(saved_quests) == TYPE_DICTIONARY:
+		for key in quests.keys():
+			if saved_quests.has(key):
+				quests[key] = bool(saved_quests[key])
+	player.coins = int(data.get("coins", 0))
+	player.potions = int(data.get("potions", 3))
+	player.x = float(data.get("x", 0.0))
+	player.z = float(data.get("z", 2.4))
+	var dead = data.get("dead", [])
+	if typeof(dead) == TYPE_ARRAY:
+		for e in enemies:
+			if dead.has(e.id):
+				e.dead = true
+				e.hp = 0.0
+				e.anim = "death"
+	if quests.complete:
+		mode = "won"
+	dirty = false

@@ -2,6 +2,7 @@ extends Node
 
 const SimScript = preload("res://scripts/sim.gd")
 const TouchScript = preload("res://scripts/touch_controls.gd")
+const ProgressScript = preload("res://scripts/progress.gd")
 
 var sim
 var world: Node3D
@@ -50,6 +51,10 @@ var _safe_cache := Vector4(-1, -1, -1, -1)
 var _safe_cache_ms := 0
 var _fit_size := Vector2.ZERO
 var _hud_sig := ""
+var skills_open := false
+var save_clock := 0.0
+var toast_text := ""
+var toast_until := 0
 
 func _ready() -> void:
 	_parse_args()
@@ -119,7 +124,10 @@ func _show_title() -> void:
 	box.add_child(eyebrow)
 	box.add_child(title)
 	box.add_child(sub)
-	for pair in [["New Game", _start_game], ["How to Play", _show_help], ["Classic version", _open_classic]]:
+	var entries = [["New Game", _start_game], ["How to Play", _show_help], ["Classic version", _open_classic]]
+	if ProgressScript.has_save():
+		entries.insert(0, ["Continue", _continue_game])
+	for pair in entries:
 		var b = _button(pair[0], pair[1])
 		b.custom_minimum_size = Vector2(min(280.0, vp.x - 48.0), 40 if short else 48)
 		box.add_child(b)
@@ -159,7 +167,7 @@ func _show_help() -> void:
 	panel.size = Vector2(panel_w, panel_h)
 	root.add_child(panel)
 	var font_size = 15 if vp.y < 520.0 or vp.x < 700.0 else 22
-	var help = "Joystick or tap the ground to move. Tap an enemy to target. Steel and Firebrand also hit the nearest foe.\nTwo-finger drag, or hold Orbit and drag, turns the camera. Pinch zooms.\nSteel, Firebrand, Mend, Veilstep, and Draught are the right-hand buttons. Talk speaks or rests.\nLeave red ground before a hit lands. The Arbiter opens for 2.4 seconds after each attack.\nLandscape is wider on a phone. Portrait stays playable." if touch_device else "Move with WASD or click the ground. Click an enemy or press Tab to target.\nArrow keys or middle mouse orbit the camera. Scroll zooms.\nSpace or 1 strikes with Steel. 2 casts Firebrand and raises suspicion.\n3 Mends. 4 Veilsteps through a marked strike. Q drinks a draught.\nE talks or rests at the hearth. Leave red ground before the hit lands.\nThe Arbiter braces, then opens for 2.4 seconds after each attack.\nEsc returns."
+	var help = "Joystick or tap the ground to move. Tap an enemy to target. Steel and Firebrand also hit the nearest foe.\nTwo-finger drag, or hold Orbit and drag, turns the camera. Pinch zooms.\nSteel, Firebrand, Mend, Veilstep, and Draught are the right-hand buttons. Talk speaks or rests.\nSkills opens the skill list. Swordplay, Fire, Stealth, and Endurance rise when you use them.\nLeave red ground before a hit lands. The Arbiter opens for 2.4 seconds after each attack.\nLandscape is wider on a phone. Portrait stays playable." if touch_device else "Move with WASD or click the ground. Click an enemy or press Tab to target.\nArrow keys or middle mouse orbit the camera. Scroll zooms.\nSpace or 1 strikes with Steel. 2 casts Firebrand and raises suspicion.\n3 Mends. 4 Veilsteps through a marked strike. Q drinks a draught.\nE talks or rests at the hearth. K opens skills. Skills rise as you use them.\nLeave red ground before the hit lands.\nThe Arbiter braces, then opens for 2.4 seconds after each attack.\nEsc returns."
 	# Keep Back pinned. Long help text scrolls instead of pushing the button off a short or tall screen.
 	var footer = 64.0
 	var scroll = ScrollContainer.new()
@@ -180,11 +188,21 @@ func _show_help() -> void:
 	root.add_child(back)
 
 func _start_game() -> void:
+	_begin_session(false)
+
+func _continue_game() -> void:
+	_begin_session(true)
+
+func _begin_session(load_save: bool) -> void:
 	if title_layer:
 		title_layer.queue_free()
 		title_layer = null
 	sim = SimScript.new()
+	if load_save:
+		sim.load_blob(ProgressScript.load_local())
 	playing = true
+	skills_open = false
+	save_clock = 0.0
 	_build_world(false)
 	_build_hud()
 	_build_touch()
@@ -193,6 +211,13 @@ func _start_game() -> void:
 	tip_until_ms = Time.get_ticks_msec() + 8000
 	_unlock_audio()
 	_play("ui")
+	_write_save()
+
+func _write_save() -> void:
+	if sim == null:
+		return
+	sim.progress.save_local(sim.save_blob())
+	sim.dirty = false
 
 func _build_world(cinematic: bool) -> void:
 	if world:
@@ -823,6 +848,7 @@ func _process(dt: float) -> void:
 	if demo:
 		input = _demo_input()
 	sim.tick(dt, input)
+	_watch_skills(dt)
 	if shot_mode == "fire":
 		if sim.fire_fx.is_empty():
 			sim.player.energy = 80.0
@@ -839,7 +865,7 @@ func _process(dt: float) -> void:
 	_finish_pending_talk()
 	_sync_overlay()
 	if touch_controls:
-		touch_controls.visible = touch_ui and playing and sim != null and sim.dialogue == "" and sim.mode == "playing"
+		touch_controls.visible = touch_ui and playing and sim != null and sim.dialogue == "" and sim.mode == "playing" and not skills_open
 		if touch_controls.visible:
 			touch_controls.refresh()
 	_maybe_capture()
@@ -913,7 +939,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					_play("ui")
 			KEY_TAB:
 				sim.cycle_target()
+			KEY_K:
+				_toggle_skills()
 			KEY_ESCAPE:
+				if skills_open:
+					_toggle_skills()
+					return
+				_write_save()
 				playing = false
 				_show_title()
 			KEY_F:
@@ -936,7 +968,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		cam_pitch = clamp(cam_pitch + event.relative.y * 0.006, 0.38, 0.92)
 
 func _click_world(screen: Vector2) -> void:
-	if sim == null or sim.mode != "playing" or sim.dialogue != "":
+	if sim == null or sim.mode != "playing" or sim.dialogue != "" or skills_open:
 		return
 	var from = camera.project_ray_origin(screen)
 	var dir = camera.project_ray_normal(screen)
@@ -1251,7 +1283,7 @@ func _hud_signature() -> String:
 		cds += "%.1f," % float(sim.cooldowns[id])
 	var vp = get_viewport().get_visible_rect().size
 	var tip = narrow_tip_visible()
-	return "%d|%d|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
+	return "%d|%d|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
 		int(ceil(sim.player.hp)),
 		int(sim.player.energy),
 		int(sim.heat),
@@ -1267,6 +1299,10 @@ func _hud_signature() -> String:
 		str(tip),
 		sim.dialogue,
 		sim.mode,
+		str(skills_open),
+		toast_text if Time.get_ticks_msec() < toast_until else "",
+		str(sim.progress.level_of("swordplay")),
+		str(sim.progress.xp_of("swordplay")),
 	]
 
 func narrow_tip_visible() -> bool:
@@ -1294,7 +1330,7 @@ func _draw_hud() -> void:
 	if short:
 		status_w = min(status_w, 220.0)
 	_hud_panel(root, Vector2(left, top), Vector2(status_w, status_h))
-	root.add_child(_hud_text("Ash  ·  Lv %d" % sim.player.level, Vector2(left + 12, top + 4), 15 if short else 16))
+	root.add_child(_hud_text("%s  ·  Lv %d" % [str(sim.progress.look.name), sim.player.level], Vector2(left + 12, top + 4), 15 if short else 16))
 	root.add_child(_hud_text("Health  %d / %d" % [int(ceil(sim.player.hp)), int(sim.player.max_hp)], Vector2(left + 12, top + (22.0 if short else 28.0)), 13 if short else 14))
 	_bar(root, Vector2(left + 12, top + (40.0 if short else 48.0)), Vector2(status_w - 28, 8 if short else 10), sim.player.hp / sim.player.max_hp, Color(0.72, 0.28, 0.24))
 	root.add_child(_hud_text("Focus  %d / 80" % int(sim.player.energy), Vector2(left + 12, top + (52.0 if short else 62.0)), 13 if short else 14))
@@ -1439,6 +1475,95 @@ func _draw_hud() -> void:
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		root.add_child(note)
 		ny += 24
+	_draw_skill_chrome(root, left, top, status_w, status_h, vw, vh, safe, short)
+	if toast_text != "" and Time.get_ticks_msec() < toast_until:
+		var toast_w = min(360.0, vw - 32.0)
+		var toast = _hud_text(toast_text, Vector2((vw - toast_w) * 0.5, top + 8.0), 18)
+		toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		toast.custom_minimum_size = Vector2(toast_w, 28)
+		toast.add_theme_color_override("font_color", Color(0.98, 0.86, 0.42))
+		root.add_child(toast)
+	if skills_open:
+		_draw_skills_panel(root, vw, vh, safe)
+
+func _watch_skills(dt: float) -> void:
+	if sim == null:
+		return
+	if sim.progress.level_ups.size() > 0:
+		toast_text = str(sim.progress.level_ups.pop_front())
+		toast_until = Time.get_ticks_msec() + 2800
+		_hud_sig = ""
+		_play("ui")
+	save_clock += dt
+	if sim.dirty or save_clock >= 4.0:
+		save_clock = 0.0
+		_write_save()
+
+func _toggle_skills() -> void:
+	if sim == null or not playing:
+		return
+	skills_open = not skills_open
+	_hud_sig = ""
+	_play("ui")
+
+func _draw_skill_chrome(root: Control, left: float, top: float, status_w: float, status_h: float, vw: float, vh: float, safe: Vector4, short: bool) -> void:
+	var sword_lv = sim.progress.level_of("swordplay")
+	var bar_y = top + status_h + (22.0 if sim.heat >= 1.0 else 4.0)
+	root.add_child(_hud_text("Swordplay %d" % sword_lv, Vector2(left, bar_y), 12 if short else 13))
+	_bar(root, Vector2(left, bar_y + 16.0), Vector2(status_w, 6), sim.progress.ratio("swordplay"), Color(0.78, 0.62, 0.32))
+	var skills_btn = _button("Skills", _toggle_skills)
+	skills_btn.custom_minimum_size = Vector2(92, 36)
+	skills_btn.size = Vector2(92, 36)
+	skills_btn.position = Vector2(left, bar_y + 28.0)
+	skills_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(skills_btn)
+
+func _draw_skills_panel(root: Control, vw: float, vh: float, safe: Vector4) -> void:
+	var dim = ColorRect.new()
+	dim.color = Color(0.04, 0.03, 0.03, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var w = min(420.0, vw - 24.0 - safe.w - safe.y)
+	var h = min(vh - 24.0 - safe.x - safe.z, 430.0)
+	var pos = Vector2((vw - w) * 0.5, max(safe.x + 12.0, (vh - h) * 0.5))
+	_hud_panel(root, pos, Vector2(w, h))
+	root.add_child(_hud_text("Skills", pos + Vector2(16, 12), 20))
+	var scroll = ScrollContainer.new()
+	scroll.position = pos + Vector2(12, 44)
+	scroll.size = Vector2(w - 24.0, h - 108.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(scroll)
+	var list = VBoxContainer.new()
+	list.custom_minimum_size = Vector2(scroll.size.x - 8.0, 0)
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	for id in sim.progress.SKILLS:
+		var row = VBoxContainer.new()
+		var lv = sim.progress.level_of(id)
+		var need = sim.progress.xp_to_next(lv)
+		var label = "%s  %d" % [sim.progress.SKILL_NAMES[id], lv]
+		if need > 0:
+			label += "   %d / %d" % [sim.progress.xp_of(id), need]
+		else:
+			label += "   max"
+		row.add_child(_label(label, 15, Color(0.93, 0.88, 0.76)))
+		var track = ColorRect.new()
+		track.color = Color(0.12, 0.12, 0.13, 0.95)
+		track.custom_minimum_size = Vector2(w - 56.0, 10)
+		var fill = ColorRect.new()
+		fill.color = Color(0.78, 0.62, 0.32)
+		fill.size = Vector2((w - 56.0) * sim.progress.ratio(id), 10)
+		track.add_child(fill)
+		row.add_child(track)
+		list.add_child(row)
+	var close = _button("Close", _toggle_skills)
+	close.position = Vector2(pos.x + w - 132.0, pos.y + h - 52.0)
+	close.custom_minimum_size = Vector2(116, 40)
+	close.size = Vector2(116, 40)
+	close.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(close)
 
 func _hud_panel(root: Control, pos: Vector2, size: Vector2) -> void:
 	var outer = ColorRect.new()
@@ -1628,7 +1753,7 @@ func _build_touch() -> void:
 
 func touch_cast(id: String) -> void:
 	_unlock_audio()
-	if sim == null or sim.dialogue != "":
+	if sim == null or sim.dialogue != "" or skills_open:
 		return
 	if id == "slash" or id == "fire":
 		if sim.target_id == "" or sim.enemy_by_id(sim.target_id).is_empty():
